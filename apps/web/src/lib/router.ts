@@ -6,6 +6,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'play'; mode: ModeId }
   | { name: 'manual' }
+  | { name: 'chart' }
   | { name: 'stats' };
 
 export function parseHash(hash: string): Route {
@@ -13,6 +14,7 @@ export function parseHash(hash: string): Route {
   const [head, arg] = path.split('/');
   if (head === 'play' && MODES.some((m) => m.id === arg)) return { name: 'play', mode: arg as ModeId };
   if (head === 'manual') return { name: 'manual' };
+  if (head === 'chart') return { name: 'chart' };
   if (head === 'stats') return { name: 'stats' };
   return { name: 'home' };
 }

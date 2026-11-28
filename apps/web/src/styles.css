@@ -666,6 +666,85 @@ a {
   font-size: 0.7rem;
   color: var(--ink-soft);
 }
+/* 手旗早見表 */
+.chart-note {
+  margin: 4px 0 10px;
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chart-group {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 10px;
+}
+.chart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.chart-row + .chart-row {
+  border-top: 1px dashed var(--line);
+}
+.chart-path {
+  display: flex;
+  align-items: center;
+}
+.chart-step {
+  display: flex;
+  align-items: center;
+}
+.chart-link {
+  width: 12px;
+  height: 2px;
+  background: var(--ink);
+}
+.chart-sig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: -0.05em;
+}
+.chart-sig.rev {
+  background: var(--ink);
+  color: var(--surface);
+}
+.chart-sig.small {
+  width: 20px;
+  height: 20px;
+  font-size: 0.7rem;
+  border-width: 1.5px;
+  vertical-align: -4px;
+}
+.chart-leader {
+  flex: 1;
+  border-bottom: 3px dotted var(--ink-soft);
+  opacity: 0.6;
+}
+.chart-kana {
+  font-size: 1.5rem;
+  font-weight: 700;
+  min-width: 1.6em;
+  text-align: center;
+}
 .modal-backdrop {
   position: fixed;
   inset: 0;

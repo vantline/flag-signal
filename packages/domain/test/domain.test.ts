@@ -11,6 +11,7 @@ import {
   isCircleGesture,
   isDiagonalSwipe,
   itemStats,
+  kanaChartGroups,
   kanaFromSignals,
   pickSeries,
   poseFromAreas,
@@ -66,6 +67,17 @@ describe('原画とカナのデータ', () => {
     expect(kanaFromSignals(['13'])).toBe('゛');
     expect(kanaFromSignals(['9'])).toBe('フ');
     expect(kanaFromSignals(['2', '2'])).toBeUndefined();
+  });
+
+  it('手旗早見表の並びは、早見表と同じ順で全文字を含む', () => {
+    const groups = kanaChartGroups();
+    expect(groups.map((g) => g.first)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']);
+    expect(groups.flatMap((g) => g.items).length).toBe(KANA.length);
+    const order = (first: string) => groups.find((g) => g.first === first)!.items.map((k) => k.kana).join('');
+    // 手旗早見表.drawio の並び（逆2 は 2 の手前、最初の原画だけの文字が先頭）
+    expect(order('1')).toBe('エオスホナヒヲサ');
+    expect(order('7')).toBe('レチケムロ');
+    expect(order('9')).toBe('フユネアヌマセ');
   });
 });
 

@@ -1,5 +1,6 @@
 import { useRoute } from './lib/router';
 import { Home } from './screens/Home';
+import { Chart } from './screens/Chart';
 import { Manual } from './screens/Manual';
 import { Play } from './screens/Play';
 import { Stats } from './screens/Stats';
@@ -11,6 +12,8 @@ export function App() {
       return <Play key={route.mode} mode={route.mode} />;
     case 'manual':
       return <Manual />;
+    case 'chart':
+      return <Chart />;
     case 'stats':
       return <Stats />;
     default:

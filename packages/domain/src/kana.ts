@@ -81,6 +81,40 @@ export function kanaFromSignals(signals: readonly PoseId[]): string | undefined 
   return found?.kana;
 }
 
+/** 手旗早見表の1グループ（最初の原画が同じ文字のまとまり） */
+export interface ChartGroup {
+  first: PoseId;
+  items: KanaDef[];
+}
+
+/** 早見表の並び順で使う原画の順位。逆2 は 2 の手前に置く */
+const chartRank = (p: PoseId) => (p === '逆2' ? 1.5 : Number(p));
+
+/**
+ * 手旗早見表の並び。最初の原画ごとにまとめ、グループ内は原画の並びの辞書順
+ * （最初の原画だけの文字が先頭）。手旗早見表.drawio と同じ順になる
+ */
+export function kanaChartGroups(): ChartGroup[] {
+  const groups = new Map<PoseId, KanaDef[]>();
+  for (const k of KANA) {
+    const list = groups.get(k.signals[0]) ?? [];
+    list.push(k);
+    groups.set(k.signals[0], list);
+  }
+  const compare = (a: KanaDef, b: KanaDef) => {
+    for (let i = 0; i < Math.max(a.signals.length, b.signals.length); i++) {
+      if (a.signals[i] === undefined) return -1;
+      if (b.signals[i] === undefined) return 1;
+      const d = chartRank(a.signals[i]) - chartRank(b.signals[i]);
+      if (d !== 0) return d;
+    }
+    return 0;
+  };
+  return [...groups.entries()]
+    .sort(([a], [b]) => chartRank(a) - chartRank(b))
+    .map(([first, items]) => ({ first, items: items.sort(compare) }));
+}
+
 /** 五十音表の並び（キーボードと分析のヒートマップ用）。空欄は null */
 export const GOJUON_ROWS: readonly (string | null)[][] = [
   ['ア', 'イ', 'ウ', 'エ', 'オ'],

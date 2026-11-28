@@ -44,6 +44,9 @@ export function Home() {
           <a className="menu-btn sub" href={routeHref({ name: 'stats' })}>
             記録・分析
           </a>
+          <a className="menu-btn sub" href={routeHref({ name: 'chart' })}>
+            手旗早見表
+          </a>
         </div>
       </section>
     </div>

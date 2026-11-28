@@ -84,7 +84,7 @@ export function Manual() {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
@@ -153,7 +153,7 @@ function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
   );
 }
 
-function KanaDetail({ kana, onClose }: { kana: string; onClose: () => void }) {
+export function KanaDetail({ kana, onClose }: { kana: string; onClose: () => void }) {
   const timeline = useMemo(() => buildTimeline([kana], DEFAULT_SPEED), [kana]);
   const [playKey, setPlayKey] = useState(1);
   return (
