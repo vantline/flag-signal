@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { DEFAULT_SPEED, getMode, type ModeId, type PoseId } from '@flag-signal/domain';
+import { saveAttempts } from '../lib/db';
+import { formatPercent, formatSec, newId } from '../lib/format';
+import { generateQuestions, type QuizItem } from '../lib/generate';
+import { navigate } from '../lib/router';
+import { playSound, unlockAudio } from '../lib/sound';
+import type { QuestionWithLetters } from '../lib/questions';
+import { KanaReadRunner, NumberReadRunner, SentenceReadRunner } from './runners/ReadRunners';
+import { KanaSendRunner, NumberSendRunner, SentenceSendRunner } from './runners/SendRunners';
+import type { QuestionOutcome } from './runners/types';
+
+type Phase = 'ready' | 'loading' | 'playing' | 'result';
+
+/** v1 は全員同じ速度（concept 9章）。将来はここで人ごとの値を差し込む */
+const speed = DEFAULT_SPEED;
+
+const HOW_TO: Record<ModeId, string> = {
+  'number-read': 'キャラの原画を見て、番号を答えよう',
+  'kana-read': '原画の並びを見て、カナを答えよう',
+  'sentence-read': '文章の原画を見て、カナで書き取ろう。字と字の間は原姿に戻るよ',
+  'number-send': 'スマホを両手で持って、2本の親指で原画を送ろう',
+  'kana-send': '原画を続けて送り、原姿に戻すと1文字確定',
+  'sentence-send': '1文字ずつ送ろう。字と字の間は原姿に戻す',
+};
+
+export function Play({ mode: modeId }: { mode: ModeId }) {
+  const mode = getMode(modeId);
+  const [phase, setPhase] = useState<Phase>('ready');
+  const [weak, setWeak] = useState(false);
+  const [items, setItems] = useState<QuizItem[]>([]);
+  const [index, setIndex] = useState(0);
+  const [outcomes, setOutcomes] = useState<QuestionOutcome[]>([]);
+  const [sessionId, setSessionId] = useState('');
+
+  const start = async () => {
+    unlockAudio();
+    setPhase('loading');
+    const qs = await generateQuestions(mode, weak);
+    setItems(qs);
+    setIndex(0);
+    setOutcomes([]);
+    setSessionId(newId());
+    setPhase('playing');
+    playSound('question');
+  };
+
+  // 判定が決まった時点で保存する（○のあとすぐ画面を離れても記録が残るように）
+  const onJudged = (o: QuestionOutcome) => {
+    const ts = Date.now();
+    void saveAttempts(o.records.map((r) => ({ ...r, ts, sessionId, mode: modeId, speed })));
+  };
+
+  const onDone = (o: QuestionOutcome) => {
+    const all = [...outcomes, o];
+    setOutcomes(all);
+    if (index + 1 >= items.length) {
+      setPhase('result');
+    } else {
+      setIndex(index + 1);
+      playSound('question');
+    }
+  };
+
+  const header = (
+    <header className="play-header">
+      <button className="icon-btn" onClick={() => navigate({ name: 'home' })} aria-label="メニューへ戻る">
+        ‹
+      </button>
+      <h1>{mode.title}</h1>
+      {phase === 'playing' ? (
+        <span className="progress">
+          {index + 1} / {items.length}
+        </span>
+      ) : (
+        <span className="progress" />
+      )}
+    </header>
+  );
+
+  if (phase === 'ready' || phase === 'loading') {
+    return (
+      <div className="screen">
+        {header}
+        <div className="ready">
+          <p className="how-to">{HOW_TO[modeId]}</p>
+          <p className="set-info">{mode.setSize}問</p>
+          <label className="toggle">
+            <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} />
+            <span>苦手を多めに出す</span>
+          </label>
+          <button className="btn primary big" onClick={start} disabled={phase === 'loading'}>
+            スタート
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'result') {
+    const correct = outcomes.filter((o) => o.correct).length;
+    const total = outcomes.reduce((s, o) => s + o.ms, 0);
+    return (
+      <div className="screen">
+        {header}
+        <div className="result">
+          <p className="result-score">
+            <strong>{correct}</strong> / {outcomes.length}
+          </p>
+          <dl className="result-stats">
+            <div>
+              <dt>正答率</dt>
+              <dd>{formatPercent(correct / outcomes.length)}</dd>
+            </div>
+            <div>
+              <dt>合計時間</dt>
+              <dd>{formatSec(total)}</dd>
+            </div>
+            <div>
+              <dt>1問の平均</dt>
+              <dd>{formatSec(total / outcomes.length)}</dd>
+            </div>
+          </dl>
+          <ol className="result-list">
+            {outcomes.map((o, i) => (
+              <li key={i} className={o.correct ? 'ok' : 'ng'}>
+                <span className="mark">{o.correct ? '○' : '×'}</span>
+                <span className="label">{o.label}</span>
+                <span className="time">{formatSec(o.ms)}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="tool-row">
+            <button className="btn primary" onClick={start}>
+              もう一度
+            </button>
+            <button className="btn" onClick={() => navigate({ name: 'home' })}>
+              メニューへ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const item = items[index];
+  const key = `${sessionId}-${index}`;
+  return (
+    <div className="screen playing">
+      {header}
+      {renderRunner(modeId, item, key, onDone, onJudged)}
+    </div>
+  );
+}
+
+function renderRunner(
+  modeId: ModeId,
+  item: QuizItem,
+  key: string,
+  onDone: (o: QuestionOutcome) => void,
+  onJudged: (o: QuestionOutcome) => void,
+) {
+  const common = { speed, onDone, onJudged };
+  const pose = item.kind === 'pose' ? (item.pose as PoseId) : undefined;
+  const kana = item.kind === 'kana' ? item.kana : undefined;
+  const q = item.kind === 'sentence' ? (item.q as QuestionWithLetters) : undefined;
+  switch (modeId) {
+    case 'number-read':
+      return <NumberReadRunner key={key} {...common} question={pose!} />;
+    case 'kana-read':
+      return <KanaReadRunner key={key} {...common} question={kana!} />;
+    case 'sentence-read':
+      return <SentenceReadRunner key={key} {...common} question={q!} />;
+    case 'number-send':
+      return <NumberSendRunner key={key} {...common} question={pose!} />;
+    case 'kana-send':
+      return <KanaSendRunner key={key} {...common} question={kana!} />;
+    case 'sentence-send':
+      return <SentenceSendRunner key={key} {...common} question={q!} />;
+  }
+}

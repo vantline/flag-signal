@@ -1,0 +1,25 @@
+{
+  "name": "@flag-signal/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --configLoader runner",
+    "build": "tsc -p . && vite build --configLoader runner",
+    "preview": "vite preview --host --configLoader runner",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "dependencies": {
+    "@flag-signal/domain": "*",
+    "dexie": "^4.0.10",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^6.3.0",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

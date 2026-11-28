@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from 'react';
+import { getPose, type ArmPose, type BodyPose, type PoseId } from '@flag-signal/domain';
+
+/**
+ * 手旗を持つキャラ（仮の人形）。パーツを角度で回してポーズを作る。
+ * 絵は後で AI で作ったキャラに差し替える（concept 7.1）。描画は drawBody に閉じている。
+ *
+ * - view="front": 正面の姿（読み取り）。左右を反転して描く
+ * - view="back": 後ろ姿（送信）。domain の角度そのまま
+ */
+export type FigureView = 'front' | 'back';
+
+interface Props {
+  pose: PoseId;
+  view: FigureView;
+  /** 0 と 11 の動きを繰り返し再生する */
+  animateMotion?: boolean;
+  /** 動き1周の長さ */
+  motionMs?: number;
+  /** ポーズが変わるときのなめらかな移り変わり */
+  tweenMs?: number;
+  className?: string;
+  /** 送信パッドに重ねるときは背景や影を描かない */
+  bare?: boolean;
+  title?: string;
+}
+
+const SHOULDER_Y = 92;
+const SHOULDER_R = { x: 137, y: SHOULDER_Y };
+const SHOULDER_L = { x: 103, y: SHOULDER_Y };
+const UPPER = 30;
+const FORE = 27;
+const POLE = 42;
+const FLAG_W = 22;
+const FLAG_H = 17;
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const dir = (deg: number) => ({ x: Math.sin(rad(deg)), y: -Math.cos(rad(deg)) });
+
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t;
+}
+
+function lerpArm(a: ArmPose, b: ArmPose, t: number): ArmPose {
+  return { upper: lerp(a.upper, b.upper, t), fore: lerp(a.fore, b.fore, t), flag: lerp(a.flag, b.flag, t) };
+}
+
+/** 角度の差が 180° を超えないように b をそろえる（遠回りしない） */
+function nearestArm(from: ArmPose, to: ArmPose): ArmPose {
+  const near = (a: number, b: number) => {
+    const d = ((((b - a) % 360) + 540) % 360) - 180;
+    return a + d;
+  };
+  return { upper: near(from.upper, to.upper), fore: near(from.fore, to.fore), flag: near(from.flag, to.flag) };
+}
+
+function lerpBody(a: BodyPose, b: BodyPose, t: number): BodyPose {
+  return { right: lerpArm(a.right, b.right, t), left: lerpArm(a.left, b.left, t) };
+}
+
+function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: number }; arm: ArmPose; color: string; outward: 1 | -1 }) {
+  const u = dir(arm.upper);
+  const elbow = { x: shoulder.x + u.x * UPPER, y: shoulder.y + u.y * UPPER };
+  const f = dir(arm.fore);
+  const hand = { x: elbow.x + f.x * FORE, y: elbow.y + f.y * FORE };
+  const p = dir(arm.flag);
+  const tip = { x: hand.x + p.x * POLE, y: hand.y + p.y * POLE };
+  // 旗の布: 竿の先端から竿に沿って FLAG_H、竿と直角に FLAG_W
+  const perp = { x: -p.y * outward, y: p.x * outward };
+  const a = tip;
+  const b = { x: tip.x - p.x * FLAG_H, y: tip.y - p.y * FLAG_H };
+  const c = { x: b.x + perp.x * FLAG_W, y: b.y + perp.y * FLAG_W };
+  const d = { x: a.x + perp.x * FLAG_W, y: a.y + perp.y * FLAG_W };
+  const isWhite = color === 'white';
+  return (
+    <g>
+      <line x1={hand.x} y1={hand.y} x2={tip.x} y2={tip.y} stroke="#8a5a2b" strokeWidth={2.6} strokeLinecap="round" />
+      <polygon
+        points={`${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y} ${d.x},${d.y}`}
+        fill={isWhite ? '#ffffff' : '#e0262b'}
+        stroke={isWhite ? '#9a9a9a' : '#a8141a'}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <polyline
+        points={`${shoulder.x},${shoulder.y} ${elbow.x},${elbow.y} ${hand.x},${hand.y}`}
+        fill="none"
+        stroke="var(--fig-sleeve, #4f7b53)"
+        strokeWidth={10}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx={hand.x} cy={hand.y} r={5} fill="var(--fig-skin, #f2c9a0)" />
+    </g>
+  );
+}
+
+function drawBody(pose: BodyPose, view: FigureView) {
+  const back = view === 'back';
+  const figure = (
+    <g>
+      {/* 脚 */}
+      <rect x={105} y={160} width={13} height={56} rx={6} fill="#3d4a5c" />
+      <rect x={122} y={160} width={13} height={56} rx={6} fill="#3d4a5c" />
+      <rect x={101} y={210} width={19} height={9} rx={4} fill="#2b2b2b" />
+      <rect x={120} y={210} width={19} height={9} rx={4} fill="#2b2b2b" />
+      {/* 胴体（制服） */}
+      <rect x={100} y={84} width={40} height={82} rx={12} fill="#6b8f5e" />
+      <rect x={100} y={150} width={40} height={8} fill="#5a4630" />
+      {/* ネッカチーフ（後ろ姿では背中に三角が見える） */}
+      {back ? (
+        <polygon points="104,86 136,86 120,118" fill="#f2b632" stroke="#c98d12" strokeWidth={1} />
+      ) : (
+        <>
+          <polygon points="108,86 132,86 120,96" fill="#f2b632" />
+          <rect x={116} y={94} width={8} height={22} rx={3} fill="#f2b632" />
+          <circle cx={120} cy={97} r={3.5} fill="#8a5a2b" />
+        </>
+      )}
+      {/* 頭 */}
+      <rect x={114} y={70} width={12} height={12} fill="var(--fig-skin, #f2c9a0)" />
+      <circle cx={120} cy={56} r={19} fill="var(--fig-skin, #f2c9a0)" />
+      {back ? (
+        <path d="M101,56 a19,19 0 0 1 38,0 v4 a19,16 0 0 1 -38,0 z" fill="#3a2a1e" />
+      ) : (
+        <>
+          <path d="M101,52 a19,19 0 0 1 38,0 q-10,-6 -19,-4 q-9,-2 -19,4 z" fill="#3a2a1e" />
+          <circle cx={113} cy={58} r={2.2} fill="#2b2b2b" />
+          <circle cx={127} cy={58} r={2.2} fill="#2b2b2b" />
+          <path d="M114,66 q6,4 12,0" stroke="#a5532e" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+        </>
+      )}
+      {/* 腕と旗（見やすさのため常に体の手前に描く） */}
+      <Arm shoulder={SHOULDER_L} arm={pose.left} color="white" outward={-1} />
+      <Arm shoulder={SHOULDER_R} arm={pose.right} color="red" outward={1} />
+    </g>
+  );
+  // 正面の姿は左右反転（本人の右手＝赤が、見る人から見て左に来る）
+  return back ? figure : <g transform="translate(240,0) scale(-1,1)">{figure}</g>;
+}
+
+export function Figure({ pose, view, animateMotion = true, motionMs = 1000, tweenMs = 140, className, bare, title }: Props) {
+  const def = getPose(pose);
+  const [body, setBody] = useState<BodyPose>(def.pose);
+  const current = useRef<BodyPose>(def.pose);
+
+  useEffect(() => {
+    let raf = 0;
+    const start = performance.now();
+    const from = current.current;
+    const target = def.pose;
+    const to: BodyPose = { right: nearestArm(from.right, target.right), left: nearestArm(from.left, target.left) };
+    const motion = animateMotion ? def.motion : undefined;
+
+    const tick = (now: number) => {
+      // rAF の時刻は start より少し前になることがあるので 0 に切り上げる
+      const t = Math.max(0, now - start);
+      let next: BodyPose;
+      if (tweenMs > 0 && t < tweenMs) {
+        const k = t / tweenMs;
+        const goal = motion ? motion[0] : to;
+        next = lerpBody(from, goal, k * (2 - k));
+      } else if (motion) {
+        const segs = motion.length - 1;
+        const phase = (((t - tweenMs) % motionMs) / motionMs) * segs;
+        const i = Math.floor(phase);
+        next = lerpBody(motion[i], motion[Math.min(i + 1, segs)], phase - i);
+      } else {
+        next = to;
+      }
+      current.current = next;
+      setBody(next);
+      if ((tweenMs > 0 && t < tweenMs) || motion) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [def, animateMotion, motionMs, tweenMs]);
+
+  return (
+    <svg className={className} viewBox="0 0 240 240" role="img" aria-label={title ?? `手旗 ${def.label}`}>
+      {!bare && <ellipse cx={120} cy={219} rx={44} ry={6} fill="rgba(0,0,0,0.12)" />}
+      {drawBody(body, view)}
+    </svg>
+  );
+}
+
+/** 小さな原画（ヒントや入力の履歴に使う） */
+export function MiniPose({ pose, view, highlight }: { pose: PoseId; view: FigureView; highlight?: 'ok' | 'ng' }) {
+  return (
+    <div className={`mini-pose ${highlight ?? ''}`}>
+      <Figure pose={pose} view={view} animateMotion={false} tweenMs={0} />
+      <span>{getPose(pose).label}</span>
+    </div>
+  );
+}
