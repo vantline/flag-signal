@@ -56,6 +56,7 @@ function lerpArm(a: ArmPose, b: ArmPose, t: number): ArmPose {
     flagScale: lerp(a.flagScale ?? 1, b.flagScale ?? 1, t),
     armScale: lerp(a.armScale ?? 1, b.armScale ?? 1, t),
     flagSide: t < 0.5 ? a.flagSide : b.flagSide,
+    flagWidth: lerp(a.flagWidth ?? 1, b.flagWidth ?? 1, t),
   };
 }
 
@@ -88,8 +89,10 @@ function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: numb
   const perp = { x: -p.y * side, y: p.x * side };
   const a = tip;
   const b = { x: tip.x - p.x * FLAG_H * scale, y: tip.y - p.y * FLAG_H * scale };
-  const c = { x: b.x + perp.x * FLAG_W, y: b.y + perp.y * FLAG_W };
-  const d = { x: a.x + perp.x * FLAG_W, y: a.y + perp.y * FLAG_W };
+  // 下げた旗は布を細く垂らす（flagWidth）
+  const w = FLAG_W * (arm.flagWidth ?? 1);
+  const c = { x: b.x + perp.x * w, y: b.y + perp.y * w };
+  const d = { x: a.x + perp.x * w, y: a.y + perp.y * w };
   const isWhite = color === 'white';
   return (
     <g>

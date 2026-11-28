@@ -47,6 +47,8 @@ export interface ArmPose {
    * 竿の向きが手前を通って反転したとき、布が反対側へ飛ばないようにする（11 の振り下ろし）
    */
   flagSide?: 1 | -1;
+  /** 旗の布の幅（1 = 広げた幅）。省略時は 1。下げた旗は風を受けないので細く垂れる */
+  flagWidth?: number;
 }
 
 export interface BodyPose {
@@ -85,21 +87,29 @@ const bent = (upper: number, fore: number, flag: number = fore): ArmPose => ({ u
 /** 反対側（赤なら体の左、白なら体の右）へ持っていった旗。布が下に垂れるように付く側を逆にする */
 const flip = (a: ArmPose): ArmPose => ({ ...a, flagSide: -1 });
 
-const DOWN_R = arm(172, 165);
-const DOWN_L = arm(188, 195);
+/*
+ * まっすぐ下げた腕。旗はなびかせないので、竿は体に沿ってほぼ垂直、布は細く垂らす。
+ * 布は体と反対側（外側）に付けて、脚に隠れないようにする。
+ */
+const FURLED = 0.35;
+const DOWN_R: ArmPose = { upper: 172, fore: 172, flag: 179, flagSide: -1, flagWidth: FURLED };
+const DOWN_L: ArmPose = { upper: 188, fore: 188, flag: 181, flagSide: -1, flagWidth: FURLED };
 
 /*
  * 0 の動き: 右手を原姿から大きく1回転させ、原姿に戻して止まる。
  * 後ろ姿で見て時計回り（下 → 体の左 → 上 → 体の右 → 下）。正面の姿では反時計回りに見える。
- * 腕はまっすぐ伸ばし、旗竿は原姿と同じだけずらした向きのまま回す。
+ * 腕と旗竿はまっすぐ伸ばして回す。回っている間は旗が開き、原姿に戻ると細く垂れる。
  */
 function circleOnce(): BodyPose[] {
   const STEPS = 8;
-  const offset = DOWN_R.flag - DOWN_R.upper;
   const frames: BodyPose[] = [];
   for (let i = 0; i <= STEPS; i++) {
-    const a = DOWN_R.upper + (360 * i) / STEPS;
-    frames.push({ right: { upper: a, fore: a, flag: a + offset }, left: DOWN_L });
+    const turn = 360 * (i / STEPS);
+    const right: ArmPose =
+      i === 0 || i === STEPS
+        ? { ...DOWN_R, upper: DOWN_R.upper + turn, fore: DOWN_R.fore + turn, flag: DOWN_R.flag + turn }
+        : { upper: DOWN_R.upper + turn, fore: DOWN_R.fore + turn, flag: DOWN_R.upper + turn, flagSide: DOWN_R.flagSide, flagWidth: 1 };
+    frames.push({ right, left: DOWN_L });
   }
   return frames;
 }
@@ -240,12 +250,13 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '6',
     label: '6',
-    pose: { right: arm(90), left: flip(bent(165, 90)) },
+    // 白は肘をあまり曲げずに右斜め上へ伸ばし、赤い腕の上で右へ水平に構える（布が赤い腕にかからない高さ）
+    pose: { right: arm(90), left: flip(bent(62, 70, 90)) },
     areaSets: [
       [8, 8],
       [4, 8],
     ],
-    description: '右手（赤）を横に水平、左手（白）を胸の前で右へ水平',
+    description: '右手（赤）を横に水平、左手（白）は赤い腕より上で右へ水平',
   },
   {
     id: '7',
@@ -264,9 +275,10 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '9',
     label: '9',
-    pose: { right: arm(90), left: flip(bent(160, 132)) },
+    // 白は肘を伸ばして右斜め下 45° くらいへ。手が体の外に出るように少し浅めの角度にする
+    pose: { right: arm(90), left: flip(arm(130, 135)) },
     areaSets: [[8, 12]],
-    description: '右手（赤）を横に水平、左手（白）を体の前から右斜め下',
+    description: '右手（赤）を横に水平、左手（白）は肘を伸ばして右斜め下',
   },
   {
     id: '10',
@@ -296,14 +308,14 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '13',
     label: '13',
-    pose: { right: arm(180, 150), left: arm(315) },
+    pose: { right: DOWN_R, left: arm(315) },
     areaSets: [[1, 11]],
     description: '左手（白）を左斜め上、右手（赤）は真下。濁点（゛）',
   },
   {
     id: '14',
     label: '14',
-    pose: { right: arm(45), left: arm(180, 210) },
+    pose: { right: arm(45), left: DOWN_L },
     areaSets: [[4, 10]],
     description: '右手（赤）を右斜め上、左手（白）は真下。半濁点（゜）',
   },
