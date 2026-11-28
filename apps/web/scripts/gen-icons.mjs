@@ -57,31 +57,81 @@ const png = (size, pixel) => {
   ]);
 };
 
-const GREEN = [47, 107, 69, 1];
-const RED = [224, 38, 43, 1];
-const WHITE = [255, 255, 255, 1];
-const POLE = [120, 80, 40, 1];
 const NONE = [0, 0, 0, 0];
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 1];
 
-// 交差した2本の旗（赤と白）。u, v は 0〜1
-function flags(u, v, scale) {
-  const c = 0.5;
-  const x = (u - c) / scale + c;
-  const y = (v - c) / scale + c;
-  // 竿: 左下→右上（赤）、右下→左上（白）
-  const onPole = (x0, y0, x1, y1) => {
-    const dx = x1 - x0, dy = y1 - y0;
-    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)));
-    return Math.hypot(x - (x0 + t * dx), y - (y0 + t * dy)) < 0.022;
-  };
-  if (x > 0.62 && x < 0.86 && y > 0.14 && y < 0.36) return RED;
-  if (x > 0.14 && x < 0.38 && y > 0.14 && y < 0.36) {
-    const border = x < 0.155 || x > 0.365 || y < 0.155 || y > 0.345;
-    return border ? [200, 200, 200, 1] : WHITE;
-  }
-  if (onPole(0.24, 0.86, 0.64, 0.16)) return POLE;
-  if (onPole(0.76, 0.86, 0.36, 0.16)) return POLE;
-  return null;
+/*
+ * ドット絵のスカウト（正面向き）。両手で旗を上げる。
+ * 正面から見ているので、本人の右手の赤は見る側の左、左手の白は右に来る。
+ */
+const SPRITE = [
+  'RRRRT............TWWWW',
+  'RRRRT............TWWWW',
+  'RRRRT............TWWWW',
+  'rrrrT............Twwww',
+  '....T..HHHHHHHH..T....',
+  '....T.HHHHHHHHHH.T....',
+  '....T.HSSSSSSSSH.T....',
+  '....S.SSESSSSESS.S....',
+  '....TGSCSMSSMSCSGT....',
+  '....TG.SSSMMSSS.GT....',
+  '....TG..SSSSSS..GT....',
+  '.....GGgYYYYYYgGG.....',
+  '.......GGYYYYGG.......',
+  '.......GGGYYGGG.......',
+  '.......GGGGGGGG.......',
+  '.......gGGGGGGg.......',
+  '.......BBBBBBBB.......',
+  '.......PPPPPPPP.......',
+  '.......PPP..PPP.......',
+  '.......PPP..PPP.......',
+  '.......PPP..PPP.......',
+  '......OOOO..OOOO......',
+];
+const PALETTE = {
+  R: hex('#ff3b3b'), // 赤旗
+  r: hex('#b81e24'), // 赤旗の影
+  W: hex('#ffffff'), // 白旗
+  w: hex('#c8cde0'), // 白旗の影
+  T: hex('#d08a48'), // 竿
+  H: hex('#6b4226'), // 髪
+  S: hex('#f6cfa6'), // 肌
+  E: hex('#1b1f4a'), // 目
+  M: hex('#b8503a'), // 口（笑顔）
+  C: hex('#f2a08a'), // ほっぺ
+  G: hex('#4fae5e'), // 制服
+  g: hex('#3a8a49'), // 制服の影
+  Y: hex('#ffc533'), // ネッカチーフ
+  B: hex('#7a5a36'), // ベルト
+  P: hex('#6d7fa3'), // ズボン
+  O: hex('#8a5a32'), // 靴
+};
+const BG = hex('#1b1f4a'); // 夜空の紺
+const SHADOW = hex('#11143a'); // 足元の影
+const STAR = hex('#ffd84d');
+const STAR_DIM = hex('#8f95c9');
+
+// 画面全体を CANVAS×CANVAS マスとして、中央に SPRITE を置く
+const CANVAS = 28;
+const OFFSET = (CANVAS - SPRITE.length) / 2;
+const STARS = [
+  [2, 11, STAR], [25, 9, STAR_DIM], [24, 19, STAR], [3, 22, STAR_DIM], [13, 1, STAR_DIM], [22, 26, STAR_DIM],
+];
+
+/** u, v は 0〜1。scale を小さくすると絵が中央に縮む（マスカブルアイコンの安全域用） */
+function scene(u, v, scale) {
+  const x = (u - 0.5) / scale + 0.5;
+  const y = (v - 0.5) / scale + 0.5;
+  const cx = Math.floor(x * CANVAS);
+  const cy = Math.floor(y * CANVAS);
+  const sx = cx - OFFSET;
+  const sy = cy - OFFSET;
+  const ch = SPRITE[sy]?.[sx];
+  if (ch && ch !== '.') return PALETTE[ch];
+  // 足元の影
+  if (sy === SPRITE.length && sx >= 5 && sx <= 16) return SHADOW;
+  for (const [px, py, color] of STARS) if (cx === px && cy === py) return color;
+  return BG;
 }
 
 const rounded = (u, v, r) => {
@@ -92,12 +142,14 @@ const rounded = (u, v, r) => {
 
 const icon = (scale, round) => (u, v) => {
   if (round && !rounded(u, v, 0.18)) return NONE;
-  return flags(u, v, scale) ?? GREEN;
+  return scene(u, v, scale);
 };
 
 writeFileSync(join(outDir, 'icon-192.png'), png(192, icon(1, true)));
 writeFileSync(join(outDir, 'icon-512.png'), png(512, icon(1, true)));
-writeFileSync(join(outDir, 'icon-maskable-512.png'), png(512, icon(0.72, false)));
-writeFileSync(join(outDir, 'apple-touch-icon.png'), png(180, icon(0.9, false)));
+// マスカブル: 端末が円や角丸で切り抜くので、絵を中央の安全域（直径 80%）に収める
+writeFileSync(join(outDir, 'icon-maskable-512.png'), png(512, icon(0.7, false)));
+// iPhone は自分で角を丸めるので四角のまま
+writeFileSync(join(outDir, 'apple-touch-icon.png'), png(180, icon(1, false)));
 writeFileSync(join(outDir, 'favicon.png'), png(64, icon(1, true)));
 console.log('icons written to', outDir);

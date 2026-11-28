@@ -30,7 +30,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#f4f1e8',
+        // Android の起動画面の背景。アイコンの紺に合わせる
+        background_color: '#1b1f4a',
         theme_color: '#2f6b45',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
