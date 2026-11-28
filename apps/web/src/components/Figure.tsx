@@ -35,6 +35,11 @@ const FORE = 27;
 const POLE = 42;
 const FLAG_W = 22;
 const FLAG_H = 17;
+/**
+ * 表示範囲。人形は 0〜240 の座標で描くが、腕と旗竿をまっすぐ上や横に伸ばすと
+ * 上は y=-7、横は x=4〜236 まで届くので、上と左右に余白を取る（中心 x=120 は変えない）
+ */
+const VIEW_BOX = '-12 -20 264 264';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const dir = (deg: number) => ({ x: Math.sin(rad(deg)), y: -Math.cos(rad(deg)) });
@@ -111,11 +116,19 @@ function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: numb
 
 function drawBody(pose: BodyPose, view: FigureView) {
   const back = view === 'back';
-  // 腕と旗は体の前にある。正面の姿では体の手前に、後ろ姿では体の向こう側（体に隠れる側）に描く
-  const arms = (
+  // 腕と旗は体の前にある。正面の姿では体の手前に、後ろ姿では体の向こう側（体に隠れる側）に描く。
+  // 赤と白が重なるときは、正面では赤が手前、後ろ姿では白が手前に見える（後に描いた方が手前）
+  const white = <Arm shoulder={SHOULDER_L} arm={pose.left} color="white" outward={-1} />;
+  const red = <Arm shoulder={SHOULDER_R} arm={pose.right} color="red" outward={1} />;
+  const arms = back ? (
     <>
-      <Arm shoulder={SHOULDER_L} arm={pose.left} color="white" outward={-1} />
-      <Arm shoulder={SHOULDER_R} arm={pose.right} color="red" outward={1} />
+      {red}
+      {white}
+    </>
+  ) : (
+    <>
+      {white}
+      {red}
     </>
   );
   const figure = (
@@ -171,8 +184,10 @@ export function Figure({
   title,
 }: Props) {
   const def = getPose(pose);
-  const [body, setBody] = useState<BodyPose>(def.pose);
-  const current = useRef<BodyPose>(def.pose);
+  // 動きのある原画は、動きの最初の姿勢から表示する（代表の姿勢が一瞬見えないように）
+  const initial = animateMotion && def.motion ? def.motion[0] : def.pose;
+  const [body, setBody] = useState<BodyPose>(initial);
+  const current = useRef<BodyPose>(initial);
   const motionMs = def.motionMs ?? motionMsProp;
 
   useEffect(() => {
@@ -180,8 +195,10 @@ export function Figure({
     const start = performance.now();
     const from = current.current;
     const target = def.pose;
-    const to: BodyPose = { right: nearestArm(from.right, target.right), left: nearestArm(from.left, target.left) };
     const motion = animateMotion ? def.motion : undefined;
+    // 移り変わりの行き先。角度は近い側にそろえる（1回転して戻った腕が逆向きに1周しないように）
+    const goalRaw = motion ? motion[0] : target;
+    const to: BodyPose = { right: nearestArm(from.right, goalRaw.right), left: nearestArm(from.left, goalRaw.left) };
     const once = !!def.motionOnce;
 
     const tick = (now: number) => {
@@ -191,8 +208,7 @@ export function Figure({
       let running = true;
       if (tweenMs > 0 && t < tweenMs) {
         const k = t / tweenMs;
-        const goal = motion ? motion[0] : to;
-        next = lerpBody(from, goal, k * (2 - k));
+        next = lerpBody(from, to, k * (2 - k));
       } else if (motion) {
         const segs = motion.length - 1;
         const elapsed = t - tweenMs;
@@ -215,7 +231,7 @@ export function Figure({
   }, [def, animateMotion, motionMs, tweenMs, replayKey]);
 
   return (
-    <svg className={className} viewBox="0 0 240 240" role="img" aria-label={title ?? `手旗 ${def.label}`}>
+    <svg className={className} viewBox={VIEW_BOX} role="img" aria-label={title ?? `手旗 ${def.label}`}>
       {!bare && <ellipse cx={120} cy={219} rx={44} ry={6} fill="rgba(0,0,0,0.12)" />}
       {drawBody(body, view)}
     </svg>

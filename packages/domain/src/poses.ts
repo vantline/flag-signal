@@ -82,9 +82,30 @@ export interface PoseDef {
 
 const arm = (a: number, flag: number = a): ArmPose => ({ upper: a, fore: a, flag });
 const bent = (upper: number, fore: number, flag: number = fore): ArmPose => ({ upper, fore, flag });
+/** 反対側（赤なら体の左、白なら体の右）へ持っていった旗。布が下に垂れるように付く側を逆にする */
+const flip = (a: ArmPose): ArmPose => ({ ...a, flagSide: -1 });
 
 const DOWN_R = arm(172, 165);
 const DOWN_L = arm(188, 195);
+
+/*
+ * 0 の動き: 右手を原姿から大きく1回転させ、原姿に戻して止まる。
+ * 後ろ姿で見て時計回り（下 → 体の左 → 上 → 体の右 → 下）。正面の姿では反時計回りに見える。
+ * 腕はまっすぐ伸ばし、旗竿は原姿と同じだけずらした向きのまま回す。
+ */
+function circleOnce(): BodyPose[] {
+  const STEPS = 8;
+  const offset = DOWN_R.flag - DOWN_R.upper;
+  const frames: BodyPose[] = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const a = DOWN_R.upper + (360 * i) / STEPS;
+    frames.push({ right: { upper: a, fore: a, flag: a + offset }, left: DOWN_L });
+  }
+  return frames;
+}
+const CIRCLE_ONCE = circleOnce();
+/** 0 の1回転の長さ */
+const CIRCLE_MS = 1000;
 
 /*
  * 11 の動き: 両手をそろえ、左斜め上から右斜め下へまっすぐ振り下ろす。
@@ -126,21 +147,23 @@ function swingDown(): BodyPose[] {
   const MIN_SCALE = 0.12;
   // 旗は斜めの線に沿ったまま振り下ろす。真ん中では見る人の手前を向くので短く見え、
   // そこで向きが左上から右下に入れ替わる（真ん中は向きだけ違う2フレーム）。
-  // 向きが入れ替わっても布は同じ側に残す（赤と白の位置関係を変えない）
-  const keys: { t: number; flag: number; flagSide: 1 | -1 }[] = [];
+  // 布は赤も白も、竿の下側（左下）に垂れる側に付ける。向きが入れ替わっても下側のまま。
+  // 赤はいつもと逆側へ持っていくので、白と付く側の指定が逆になる（2枚は重なり、前後は描画側で決める）
+  const keys: { t: number; flag: number; whiteSide: 1 | -1 }[] = [];
   for (let i = 0; i <= STEPS; i++) {
     const t = i / STEPS;
-    if (t <= 0.5) keys.push({ t, flag: 315, flagSide: 1 });
-    if (t >= 0.5) keys.push({ t, flag: 135, flagSide: -1 });
+    if (t <= 0.5) keys.push({ t, flag: 315, whiteSide: 1 });
+    if (t >= 0.5) keys.push({ t, flag: 135, whiteSide: -1 });
   }
   const frames: BodyPose[] = [];
-  for (const { t, flag, flagSide } of keys) {
+  for (const { t, flag, whiteSide } of keys) {
+    const redSide = whiteSide === 1 ? -1 : 1;
     const d = REACH * (1 - 2 * t); // +REACH（左上）→ -REACH（右下）
     const hand = { x: RIG.center.x + axis.x * d, y: RIG.center.y + axis.y * d };
     const scale = Math.max(MIN_SCALE, Math.abs(1 - 2 * t));
     const prev = frames[frames.length - 1];
-    const right = straightTo(RIG.shoulderR, { x: hand.x + side.x * SPLIT, y: hand.y + side.y * SPLIT }, flag, scale, flagSide);
-    const left = straightTo(RIG.shoulderL, { x: hand.x - side.x * SPLIT, y: hand.y - side.y * SPLIT }, flag, scale, flagSide);
+    const right = straightTo(RIG.shoulderR, { x: hand.x + side.x * SPLIT, y: hand.y + side.y * SPLIT }, flag, scale, redSide);
+    const left = straightTo(RIG.shoulderL, { x: hand.x - side.x * SPLIT, y: hand.y - side.y * SPLIT }, flag, scale, whiteSide);
     frames.push(prev ? { right: unwrap(prev.right, right), left: unwrap(prev.left, left) } : { right, left });
   }
   // 構えて少し止まってから振り下ろす。1回だけ再生し、振り終わりの姿勢で止まる（motionOnce）
@@ -164,17 +187,13 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '0',
     label: '0',
-    pose: { right: bent(200, 270), left: DOWN_L },
-    motion: [
-      { right: arm(90), left: DOWN_L },
-      { right: arm(0), left: DOWN_L },
-      { right: arm(-90), left: DOWN_L },
-      { right: arm(-180), left: DOWN_L },
-      { right: arm(-270), left: DOWN_L },
-    ],
+    pose: { right: flip(bent(200, 270)), left: DOWN_L },
+    motion: CIRCLE_ONCE,
+    motionOnce: true,
+    motionMs: CIRCLE_MS,
     areaSets: [],
     gesture: 'circle',
-    description: '右手（赤）で大きく円を描く',
+    description: '右手（赤）を原姿から大きく1回転させ、原姿に戻す',
   },
   {
     id: '1',
@@ -214,14 +233,14 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '5',
     label: '5',
-    pose: { right: bent(25, 295), left: bent(335, 65) },
+    pose: { right: flip(bent(25, 295)), left: flip(bent(335, 65)) },
     areaSets: [[6, 6]],
     description: '両手を頭の上で曲げて、旗を交差させる',
   },
   {
     id: '6',
     label: '6',
-    pose: { right: arm(90), left: bent(165, 90) },
+    pose: { right: arm(90), left: flip(bent(165, 90)) },
     areaSets: [
       [8, 8],
       [4, 8],
@@ -245,7 +264,7 @@ export const POSES: readonly PoseDef[] = [
   {
     id: '9',
     label: '9',
-    pose: { right: arm(90), left: bent(160, 132) },
+    pose: { right: arm(90), left: flip(bent(160, 132)) },
     areaSets: [[8, 12]],
     description: '右手（赤）を横に水平、左手（白）を体の前から右斜め下',
   },
