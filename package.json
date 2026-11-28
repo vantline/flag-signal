@@ -11,10 +11,12 @@
     "build": "npm run build -w @flag-signal/web",
     "preview": "npm run preview -w @flag-signal/web",
     "test": "vitest run",
-    "typecheck": "tsc -p packages/domain && tsc -p apps/web"
+    "typecheck": "tsc -p packages/domain && tsc -p apps/web",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.164.0"
   }
 }

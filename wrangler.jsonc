@@ -1,0 +1,12 @@
+// Cloudflare Workers の設定（静的配信のみ。フェーズ3でサーバー処理を足すときに main を追加する）
+// デプロイ: npm run build のあと npx wrangler deploy（GitHub 連携なら main への push で自動）
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flag-signal",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // 画面の切り替えは #/ のハッシュなので、存在しないパスはトップ画面を返す
+    "not_found_handling": "single-page-application"
+  }
+}
