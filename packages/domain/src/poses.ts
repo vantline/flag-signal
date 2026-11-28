@@ -42,6 +42,11 @@ export interface ArmPose {
   flagScale?: number;
   /** 腕（上腕と前腕）の見かけの長さ。省略時は 1。腕が手前や奥を向くと短く見えるのを表す */
   armScale?: number;
+  /**
+   * 旗の布が竿のどちら側に付くか。省略時は 1（いつもの側）、-1 は反対側。
+   * 竿の向きが手前を通って反転したとき、布が反対側へ飛ばないようにする（11 の振り下ろし）
+   */
+  flagSide?: 1 | -1;
 }
 
 export interface BodyPose {
@@ -60,6 +65,10 @@ export interface PoseDef {
   pose: BodyPose;
   /** 動きのある原画のキーフレーム（1周分）。0と11 */
   motion?: BodyPose[];
+  /** 動きを1回だけ再生し、最後の姿勢で止める（11）。省略時は繰り返す（0） */
+  motionOnce?: boolean;
+  /** 動き1回の長さ。指定すると画面側の指定より優先する */
+  motionMs?: number;
   /**
    * 送信の判定に使うエリアの組み合わせ（後ろ姿の12エリア）。
    * 1つの原画に複数あってもよい。ジェスチャーで入力する原画は空。
@@ -90,10 +99,16 @@ const heading = (from: { x: number; y: number }, to: { x: number; y: number }) =
   ((Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI + 360) % 360;
 
 /** 肩から target まで、まっすぐ伸ばした腕 */
-function straightTo(shoulder: { x: number; y: number }, target: { x: number; y: number }, flag: number, flagScale: number): ArmPose {
+function straightTo(
+  shoulder: { x: number; y: number },
+  target: { x: number; y: number },
+  flag: number,
+  flagScale: number,
+  flagSide: 1 | -1,
+): ArmPose {
   const a = heading(shoulder, target);
   const armScale = Math.min(1, Math.hypot(target.x - shoulder.x, target.y - shoulder.y) / (RIG.upper + RIG.fore));
-  return { upper: a, fore: a, flag, flagScale, armScale };
+  return { upper: a, fore: a, flag, flagScale, armScale, flagSide };
 }
 
 /** 前のフレームとの差が 180° を超えないように角度をそろえる（補間で遠回りしない） */
@@ -110,28 +125,31 @@ function swingDown(): BodyPose[] {
   const STEPS = 20; // 手が肩の近くを通るところで腕の向きが速く変わるので細かく刻む
   const MIN_SCALE = 0.12;
   // 旗は斜めの線に沿ったまま振り下ろす。真ん中では見る人の手前を向くので短く見え、
-  // そこで向きが左上から右下に入れ替わる（真ん中は向きだけ違う2フレーム）
-  const keys: { t: number; flag: number }[] = [];
+  // そこで向きが左上から右下に入れ替わる（真ん中は向きだけ違う2フレーム）。
+  // 向きが入れ替わっても布は同じ側に残す（赤と白の位置関係を変えない）
+  const keys: { t: number; flag: number; flagSide: 1 | -1 }[] = [];
   for (let i = 0; i <= STEPS; i++) {
     const t = i / STEPS;
-    if (t <= 0.5) keys.push({ t, flag: 315 });
-    if (t >= 0.5) keys.push({ t, flag: 135 });
+    if (t <= 0.5) keys.push({ t, flag: 315, flagSide: 1 });
+    if (t >= 0.5) keys.push({ t, flag: 135, flagSide: -1 });
   }
   const frames: BodyPose[] = [];
-  for (const { t, flag } of keys) {
+  for (const { t, flag, flagSide } of keys) {
     const d = REACH * (1 - 2 * t); // +REACH（左上）→ -REACH（右下）
     const hand = { x: RIG.center.x + axis.x * d, y: RIG.center.y + axis.y * d };
     const scale = Math.max(MIN_SCALE, Math.abs(1 - 2 * t));
     const prev = frames[frames.length - 1];
-    const right = straightTo(RIG.shoulderR, { x: hand.x + side.x * SPLIT, y: hand.y + side.y * SPLIT }, flag, scale);
-    const left = straightTo(RIG.shoulderL, { x: hand.x - side.x * SPLIT, y: hand.y - side.y * SPLIT }, flag, scale);
+    const right = straightTo(RIG.shoulderR, { x: hand.x + side.x * SPLIT, y: hand.y + side.y * SPLIT }, flag, scale, flagSide);
+    const left = straightTo(RIG.shoulderL, { x: hand.x - side.x * SPLIT, y: hand.y - side.y * SPLIT }, flag, scale, flagSide);
     frames.push(prev ? { right: unwrap(prev.right, right), left: unwrap(prev.left, left) } : { right, left });
   }
-  const start = frames[0];
-  const end = frames[frames.length - 1];
-  // 構えて少し止まる → 振り下ろす → 振り終わりで止まる（次の周は構えから）
-  return [start, start, start, ...frames, end, end, end];
+  // 構えて少し止まってから振り下ろす。1回だけ再生し、振り終わりの姿勢で止まる（motionOnce）
+  const HOLD_FRAMES = 8;
+  return [...Array<BodyPose>(HOLD_FRAMES).fill(frames[0]), ...frames];
 }
+
+/** 11 の動き1回の長さ。構え 約0.18秒 + 振り下ろし 約0.47秒 */
+const SWING_DOWN_MS = 650;
 
 const SWING_DOWN = swingDown();
 
@@ -243,6 +261,8 @@ export const POSES: readonly PoseDef[] = [
     label: '11',
     pose: SWING_DOWN[0],
     motion: SWING_DOWN,
+    motionOnce: true,
+    motionMs: SWING_DOWN_MS,
     areaSets: [],
     gesture: 'diagonal-swipe',
     description: '両手の旗をそろえて、左斜め上から右斜め下へまっすぐ振り下ろす',

@@ -15,8 +15,10 @@ interface Props {
   view: FigureView;
   /** 0 と 11 の動きを繰り返し再生する */
   animateMotion?: boolean;
-  /** 動き1周の長さ */
+  /** 動き1周の長さ（原画に motionMs があればそちらを使う） */
   motionMs?: number;
+  /** 値が変わると動きを最初から再生し直す（1回だけの動きのもう一度用） */
+  replayKey?: number;
   /** ポーズが変わるときのなめらかな移り変わり */
   tweenMs?: number;
   className?: string;
@@ -48,6 +50,7 @@ function lerpArm(a: ArmPose, b: ArmPose, t: number): ArmPose {
     flag: lerp(a.flag, b.flag, t),
     flagScale: lerp(a.flagScale ?? 1, b.flagScale ?? 1, t),
     armScale: lerp(a.armScale ?? 1, b.armScale ?? 1, t),
+    flagSide: t < 0.5 ? a.flagSide : b.flagSide,
   };
 }
 
@@ -76,7 +79,8 @@ function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: numb
   const scale = arm.flagScale ?? 1;
   const tip = { x: hand.x + p.x * POLE * scale, y: hand.y + p.y * POLE * scale };
   // 旗の布: 竿の先端から竿に沿って FLAG_H、竿と直角に FLAG_W
-  const perp = { x: -p.y * outward, y: p.x * outward };
+  const side = outward * (arm.flagSide ?? 1);
+  const perp = { x: -p.y * side, y: p.x * side };
   const a = tip;
   const b = { x: tip.x - p.x * FLAG_H * scale, y: tip.y - p.y * FLAG_H * scale };
   const c = { x: b.x + perp.x * FLAG_W, y: b.y + perp.y * FLAG_W };
@@ -155,10 +159,21 @@ function drawBody(pose: BodyPose, view: FigureView) {
   return back ? figure : <g transform="translate(240,0) scale(-1,1)">{figure}</g>;
 }
 
-export function Figure({ pose, view, animateMotion = true, motionMs = 1000, tweenMs = 140, className, bare, title }: Props) {
+export function Figure({
+  pose,
+  view,
+  animateMotion = true,
+  motionMs: motionMsProp = 1000,
+  replayKey = 0,
+  tweenMs = 140,
+  className,
+  bare,
+  title,
+}: Props) {
   const def = getPose(pose);
   const [body, setBody] = useState<BodyPose>(def.pose);
   const current = useRef<BodyPose>(def.pose);
+  const motionMs = def.motionMs ?? motionMsProp;
 
   useEffect(() => {
     let raf = 0;
@@ -167,30 +182,37 @@ export function Figure({ pose, view, animateMotion = true, motionMs = 1000, twee
     const target = def.pose;
     const to: BodyPose = { right: nearestArm(from.right, target.right), left: nearestArm(from.left, target.left) };
     const motion = animateMotion ? def.motion : undefined;
+    const once = !!def.motionOnce;
 
     const tick = (now: number) => {
       // rAF の時刻は start より少し前になることがあるので 0 に切り上げる
       const t = Math.max(0, now - start);
       let next: BodyPose;
+      let running = true;
       if (tweenMs > 0 && t < tweenMs) {
         const k = t / tweenMs;
         const goal = motion ? motion[0] : to;
         next = lerpBody(from, goal, k * (2 - k));
       } else if (motion) {
         const segs = motion.length - 1;
-        const phase = (((t - tweenMs) % motionMs) / motionMs) * segs;
-        const i = Math.floor(phase);
-        next = lerpBody(motion[i], motion[Math.min(i + 1, segs)], phase - i);
+        const elapsed = t - tweenMs;
+        // 1回だけの動きは最後の姿勢で止める。繰り返す動きは周回する
+        const progress = once ? Math.min(1, elapsed / motionMs) : (elapsed % motionMs) / motionMs;
+        if (once && progress >= 1) running = false;
+        const phase = progress * segs;
+        const i = Math.min(Math.floor(phase), segs - 1);
+        next = lerpBody(motion[i], motion[i + 1], phase - i);
       } else {
         next = to;
+        running = false;
       }
       current.current = next;
       setBody(next);
-      if ((tweenMs > 0 && t < tweenMs) || motion) raf = requestAnimationFrame(tick);
+      if (running) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [def, animateMotion, motionMs, tweenMs]);
+  }, [def, animateMotion, motionMs, tweenMs, replayKey]);
 
   return (
     <svg className={className} viewBox="0 0 240 240" role="img" aria-label={title ?? `手旗 ${def.label}`}>

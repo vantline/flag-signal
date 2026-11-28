@@ -103,12 +103,14 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
   const def = getPose(pose);
   const targets = new Set(def.areaSets.flat());
+  // 1回だけの動き（11）は、もう一度ボタンで再生し直す
+  const [replay, setReplay] = useState(0);
   return (
     <Modal title={def.id === '-' ? '原姿' : `原画 ${def.label}`} onClose={onClose}>
       <p className="detail-desc">{def.description}</p>
       <div className="detail-figures">
         <figure>
-          <Figure pose={pose} view="front" motionMs={1400} />
+          <Figure pose={pose} view="front" motionMs={1400} replayKey={replay} />
           <figcaption>正面（読み取り）</figcaption>
         </figure>
         <figure>
@@ -128,11 +130,18 @@ function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
                 );
               })}
             </svg>
-            <Figure pose={pose} view="back" motionMs={1400} bare />
+            <Figure pose={pose} view="back" motionMs={1400} replayKey={replay} bare />
           </div>
           <figcaption>後ろ姿（送信）</figcaption>
         </figure>
       </div>
+      {def.motionOnce && (
+        <div className="tool-row">
+          <button className="btn" onClick={() => setReplay((r) => r + 1)}>
+            もう一度
+          </button>
+        </div>
+      )}
       <p className="detail-howto">
         {def.gesture === 'circle'
           ? '送信: 1本の指で大きく円を描く'
