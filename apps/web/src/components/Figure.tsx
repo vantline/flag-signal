@@ -42,7 +42,13 @@ function lerp(a: number, b: number, t: number) {
 }
 
 function lerpArm(a: ArmPose, b: ArmPose, t: number): ArmPose {
-  return { upper: lerp(a.upper, b.upper, t), fore: lerp(a.fore, b.fore, t), flag: lerp(a.flag, b.flag, t) };
+  return {
+    upper: lerp(a.upper, b.upper, t),
+    fore: lerp(a.fore, b.fore, t),
+    flag: lerp(a.flag, b.flag, t),
+    flagScale: lerp(a.flagScale ?? 1, b.flagScale ?? 1, t),
+    armScale: lerp(a.armScale ?? 1, b.armScale ?? 1, t),
+  };
 }
 
 /** 角度の差が 180° を超えないように b をそろえる（遠回りしない） */
@@ -51,7 +57,7 @@ function nearestArm(from: ArmPose, to: ArmPose): ArmPose {
     const d = ((((b - a) % 360) + 540) % 360) - 180;
     return a + d;
   };
-  return { upper: near(from.upper, to.upper), fore: near(from.fore, to.fore), flag: near(from.flag, to.flag) };
+  return { ...to, upper: near(from.upper, to.upper), fore: near(from.fore, to.fore), flag: near(from.flag, to.flag) };
 }
 
 function lerpBody(a: BodyPose, b: BodyPose, t: number): BodyPose {
@@ -59,16 +65,20 @@ function lerpBody(a: BodyPose, b: BodyPose, t: number): BodyPose {
 }
 
 function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: number }; arm: ArmPose; color: string; outward: 1 | -1 }) {
+  // 手前や奥を向いた腕は短く見える
+  const armScale = arm.armScale ?? 1;
   const u = dir(arm.upper);
-  const elbow = { x: shoulder.x + u.x * UPPER, y: shoulder.y + u.y * UPPER };
+  const elbow = { x: shoulder.x + u.x * UPPER * armScale, y: shoulder.y + u.y * UPPER * armScale };
   const f = dir(arm.fore);
-  const hand = { x: elbow.x + f.x * FORE, y: elbow.y + f.y * FORE };
+  const hand = { x: elbow.x + f.x * FORE * armScale, y: elbow.y + f.y * FORE * armScale };
   const p = dir(arm.flag);
-  const tip = { x: hand.x + p.x * POLE, y: hand.y + p.y * POLE };
+  // 手前や奥を向いた旗は短く見える（竿と、竿に沿った布の長さだけ縮める）
+  const scale = arm.flagScale ?? 1;
+  const tip = { x: hand.x + p.x * POLE * scale, y: hand.y + p.y * POLE * scale };
   // 旗の布: 竿の先端から竿に沿って FLAG_H、竿と直角に FLAG_W
   const perp = { x: -p.y * outward, y: p.x * outward };
   const a = tip;
-  const b = { x: tip.x - p.x * FLAG_H, y: tip.y - p.y * FLAG_H };
+  const b = { x: tip.x - p.x * FLAG_H * scale, y: tip.y - p.y * FLAG_H * scale };
   const c = { x: b.x + perp.x * FLAG_W, y: b.y + perp.y * FLAG_W };
   const d = { x: a.x + perp.x * FLAG_W, y: a.y + perp.y * FLAG_W };
   const isWhite = color === 'white';
@@ -97,8 +107,16 @@ function Arm({ shoulder, arm, color, outward }: { shoulder: { x: number; y: numb
 
 function drawBody(pose: BodyPose, view: FigureView) {
   const back = view === 'back';
+  // 腕と旗は体の前にある。正面の姿では体の手前に、後ろ姿では体の向こう側（体に隠れる側）に描く
+  const arms = (
+    <>
+      <Arm shoulder={SHOULDER_L} arm={pose.left} color="white" outward={-1} />
+      <Arm shoulder={SHOULDER_R} arm={pose.right} color="red" outward={1} />
+    </>
+  );
   const figure = (
     <g>
+      {back && arms}
       {/* 脚 */}
       <rect x={105} y={160} width={13} height={56} rx={6} fill="#3d4a5c" />
       <rect x={122} y={160} width={13} height={56} rx={6} fill="#3d4a5c" />
@@ -130,9 +148,7 @@ function drawBody(pose: BodyPose, view: FigureView) {
           <path d="M114,66 q6,4 12,0" stroke="#a5532e" strokeWidth={1.8} fill="none" strokeLinecap="round" />
         </>
       )}
-      {/* 腕と旗（見やすさのため常に体の手前に描く） */}
-      <Arm shoulder={SHOULDER_L} arm={pose.left} color="white" outward={-1} />
-      <Arm shoulder={SHOULDER_R} arm={pose.right} color="red" outward={1} />
+      {!back && arms}
     </g>
   );
   // 正面の姿は左右反転（本人の右手＝赤が、見る人から見て左に来る）
