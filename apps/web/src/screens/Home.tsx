@@ -47,6 +47,9 @@ export function Home() {
           <a className="menu-btn sub" href={routeHref({ name: 'chart' })}>
             手旗早見表
           </a>
+          <a className="menu-btn sub" href={routeHref({ name: 'about' })}>
+            このアプリについて
+          </a>
         </div>
       </section>
     </div>

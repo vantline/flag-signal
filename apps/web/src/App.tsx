@@ -1,4 +1,5 @@
 import { useRoute } from './lib/router';
+import { About } from './screens/About';
 import { Home } from './screens/Home';
 import { Chart } from './screens/Chart';
 import { Manual } from './screens/Manual';
@@ -14,6 +15,8 @@ export function App() {
       return <Manual />;
     case 'chart':
       return <Chart />;
+    case 'about':
+      return <About />;
     case 'stats':
       return <Stats />;
     default:

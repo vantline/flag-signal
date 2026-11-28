@@ -2,6 +2,15 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { loadQuestions } from '../../content/questions';
+import pkg from './package.json' with { type: 'json' };
+
+/** ビルドした日（日本時間）。公開日として「このアプリについて」に出す */
+const buildDate = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+}).format(new Date());
 
 /** ビルド時に問題ファイルを検証し、送れない文字があればビルドを止める */
 function validateQuestions(): Plugin {
@@ -15,6 +24,10 @@ function validateQuestions(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_DATE__: JSON.stringify(buildDate),
+  },
   plugins: [
     validateQuestions(),
     react(),
