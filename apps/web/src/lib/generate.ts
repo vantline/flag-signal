@@ -3,7 +3,7 @@ import {
   NUMBER_POSE_IDS,
   itemStats,
   median,
-  pickSeries,
+  pickFresh,
   weakWeight,
   type ModeDef,
   type PoseId,
@@ -24,21 +24,35 @@ export function weightsFor(attempts: AttemptRecord[], kind: AttemptKind, directi
   return (item: string) => weakWeight(stats.get(item), med);
 }
 
-/** 1セット分の問題を作る。weak のときは苦手な文字を多めに出す */
+/**
+ * このモード（例: カナ読み取り）で前に出た問題を古い順に並べる。
+ * 文章モードの1文字ずつの記録は、カナモードの出題には数えない
+ */
+function historyFor(attempts: AttemptRecord[], mode: ModeDef, kind: AttemptKind): string[] {
+  return attempts.filter((a) => a.mode === mode.id && a.kind === kind).map((a) => a.item);
+}
+
+/**
+ * 1セット分の問題を作る。同じものが続かず、しばらく出ていないものが出やすいよう、
+ * 前のセットまでの記録も見て頻度を調整する。weak のときは苦手な文字も多めに出す
+ */
 export async function generateQuestions(mode: ModeDef, weak: boolean): Promise<QuizItem[]> {
-  const attempts = weak ? await loadAttempts() : [];
+  const attempts = await loadAttempts();
   switch (mode.subject) {
     case 'number': {
       const w = weak ? weightsFor(attempts, 'pose', mode.direction) : undefined;
       // 送信の0はジェスチャーなので出題する。読み取りも同じく16個から
-      return pickSeries(NUMBER_POSE_IDS, mode.setSize, w).map((pose) => ({ kind: 'pose', pose }));
+      return pickFresh(NUMBER_POSE_IDS, mode.setSize, {
+        history: historyFor(attempts, mode, 'pose') as PoseId[],
+        weightOf: w,
+      }).map((pose) => ({ kind: 'pose', pose }));
     }
     case 'kana': {
       const w = weak ? weightsFor(attempts, 'kana', mode.direction) : undefined;
-      return pickSeries(
+      return pickFresh(
         KANA.map((k) => k.kana),
         mode.setSize,
-        w,
+        { history: historyFor(attempts, mode, 'kana'), weightOf: w },
       ).map((kana) => ({ kind: 'kana', kana }));
     }
     case 'sentence': {
@@ -46,15 +60,15 @@ export async function generateQuestions(mode: ModeDef, weak: boolean): Promise<Q
       const w = weak ? weightsFor(attempts, 'kana', mode.direction) : undefined;
       const sentenceWeight = (q: QuestionWithLetters) =>
         w ? q.letters.reduce((s, l) => s + w(l), 0) / q.letters.length : 1;
-      // 文章は同じセットの中で重複させない
-      const picked: QuestionWithLetters[] = [];
-      let pool = [...all];
-      for (let i = 0; i < Math.min(mode.setSize, all.length); i++) {
-        const [q] = pickSeries(pool, 1, sentenceWeight);
-        picked.push(q);
-        pool = pool.filter((x) => x !== q);
-      }
-      return picked.map((q) => ({ kind: 'sentence', q }));
+      // 文章は記録に文字の並びで残るので、それで同じ文章を見分ける。同じセットの中では重複させない
+      const byKey = new Map(all.map((q) => [q.letters.join(''), q]));
+      const history = historyFor(attempts, mode, 'sentence').flatMap((k) => byKey.get(k) ?? []);
+      return pickFresh(all, mode.setSize, {
+        history,
+        weightOf: sentenceWeight,
+        unique: true,
+        keyOf: (q) => q.letters.join(''),
+      }).map((q) => ({ kind: 'sentence', q }));
     }
   }
 }

@@ -5,4 +5,5 @@ export * from './areas';
 export * from './gesture';
 export * from './speed';
 export * from './stats';
+export * from './pick';
 export * from './modes';

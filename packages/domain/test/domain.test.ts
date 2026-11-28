@@ -13,6 +13,8 @@ import {
   itemStats,
   kanaChartGroups,
   kanaFromSignals,
+  pickFresh,
+  freshness,
   pickSeries,
   poseFromAreas,
   toSignalLetters,
@@ -193,5 +195,80 @@ describe('集計と苦手の重み', () => {
   it('同じものが続かないように選ぶ', () => {
     const series = pickSeries(['a', 'b', 'c'], 50);
     for (let i = 1; i < series.length; i++) expect(series[i]).not.toBe(series[i - 1]);
+  });
+});
+
+describe('出題の頻度の調整', () => {
+  /** 毎回同じ結果になる乱数 */
+  const seeded = (seed: number) => () => {
+    // mulberry32
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const items = Array.from({ length: 16 }, (_, i) => String(i));
+
+  it('直前は0、最近出たものは低く、しばらく出ていないものは高い', () => {
+    expect(freshness(1, 16)).toBe(0);
+    expect(freshness(3, 16)).toBeLessThan(freshness(6, 16));
+    expect(freshness(6, 16)).toBeLessThan(1);
+    expect(freshness(8, 16)).toBe(1);
+    expect(freshness(20, 16)).toBeGreaterThan(1);
+    expect(freshness(Infinity, 16)).toBe(10);
+  });
+
+  it('セットをまたいでも、直前と同じものは出ない', () => {
+    for (let s = 1; s <= 200; s++) {
+      const [first] = pickFresh(['a', 'b', 'c'], 1, { history: ['b', 'a'], rand: seeded(s) });
+      expect(first).not.toBe('a');
+    }
+  });
+
+  it('まだ出ていないものが出やすい', () => {
+    const counts = new Map<string, number>();
+    const history = items.filter((x) => x !== '7');
+    for (let s = 1; s <= 2000; s++) {
+      const [x] = pickFresh(items, 1, { history, rand: seeded(s) });
+      counts.set(x, (counts.get(x) ?? 0) + 1);
+    }
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    expect(top).toBe('7');
+  });
+
+  it('完全なランダムより、しばらく出ないものと、セット内の重複が減る', () => {
+    const measure = (pick: (history: string[], rand: () => number) => string[]) => {
+      const rand = seeded(42);
+      const history: string[] = [];
+      let dupInSet = 0;
+      for (let set = 0; set < 300; set++) {
+        const qs = pick(history, rand);
+        dupInSet += qs.length - new Set(qs).size;
+        history.push(...qs);
+      }
+      // ある問題が次に出るまでの最大の間隔
+      const last = new Map<string, number>();
+      let maxGap = 0;
+      history.forEach((x, i) => {
+        maxGap = Math.max(maxGap, i - (last.get(x) ?? -1));
+        last.set(x, i);
+      });
+      return { dupInSet, maxGap };
+    };
+    const fresh = measure((history, rand) => pickFresh(items, 10, { history, rand }));
+    const random = measure((_h, rand) => Array.from({ length: 10 }, () => items[Math.floor(rand() * items.length)]));
+    // 300セット（3000問）で、間隔の最大は 157 → 49、セット内の重複は 724 → 94
+    expect(fresh.maxGap).toBeLessThan(random.maxGap / 3);
+    expect(fresh.dupInSet).toBeLessThan(random.dupInSet / 5);
+  });
+
+  it('unique なら同じセットに同じものを出さない', () => {
+    const qs = pickFresh(['a', 'b', 'c', 'd'], 3, { unique: true, history: ['a'], rand: seeded(3) });
+    expect(new Set(qs).size).toBe(3);
+    expect(pickFresh(['a', 'b'], 5, { unique: true })).toHaveLength(2);
+  });
+
+  it('候補が1つでも止まらない', () => {
+    expect(pickFresh(['a'], 3)).toEqual(['a', 'a', 'a']);
   });
 });
