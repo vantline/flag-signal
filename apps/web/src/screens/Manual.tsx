@@ -11,7 +11,7 @@ import {
   type PoseId,
 } from '@flag-signal/domain';
 import { Figure, type FigureView } from '../components/Figure';
-import { SignalPlayer } from '../components/SignalPlayer';
+import { useSignalSequence } from '../components/SignalPlayer';
 import { navigate } from '../lib/router';
 
 type Tab = 'poses' | 'kana';
@@ -100,9 +100,33 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+/** 後ろ姿の下に、送信で押すエリアを敷く。その原画で押すエリアに色を付ける */
+function AreaGuide({ pose, children }: { pose: PoseId; children: React.ReactNode }) {
+  const targets = new Set(getPose(pose).areaSets.flat());
+  return (
+    <div className="area-guide">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        {ALL_AREAS.map((a) => {
+          const r = areaRect(a);
+          return (
+            <rect
+              key={a}
+              x={r.x * 100}
+              y={r.y * 100}
+              width={r.w * 100}
+              height={r.h * 100}
+              className={targets.has(a) ? 'area on' : 'area'}
+            />
+          );
+        })}
+      </svg>
+      {children}
+    </div>
+  );
+}
+
 function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
   const def = getPose(pose);
-  const targets = new Set(def.areaSets.flat());
   // 1回だけの動き（11）は、もう一度ボタンで再生し直す
   const [replay, setReplay] = useState(0);
   return (
@@ -114,24 +138,9 @@ function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
           <figcaption>正面（読み取り）</figcaption>
         </figure>
         <figure>
-          <div className="area-guide">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-              {ALL_AREAS.map((a) => {
-                const r = areaRect(a);
-                return (
-                  <rect
-                    key={a}
-                    x={r.x * 100}
-                    y={r.y * 100}
-                    width={r.w * 100}
-                    height={r.h * 100}
-                    className={targets.has(a) ? 'area on' : 'area'}
-                  />
-                );
-              })}
-            </svg>
+          <AreaGuide pose={pose}>
             <Figure pose={pose} view="back" motionMs={1400} replayKey={replay} bare />
-          </div>
+          </AreaGuide>
           <figcaption>後ろ姿（送信）</figcaption>
         </figure>
       </div>
@@ -156,9 +165,25 @@ function PoseDetail({ pose, onClose }: { pose: PoseId; onClose: () => void }) {
 export function KanaDetail({ kana, onClose }: { kana: string; onClose: () => void }) {
   const timeline = useMemo(() => buildTimeline([kana], DEFAULT_SPEED), [kana]);
   const [playKey, setPlayKey] = useState(1);
+  // 正面と後ろ姿を同じタイミングで動かす。後ろ姿は、今の原画で押すエリアに色が付く
+  const { pose, stepMs } = useSignalSequence(timeline, playKey);
   return (
     <Modal title={`「${kana}」の送り方`} onClose={onClose}>
-      <SignalPlayer className="detail-player" timeline={timeline} playKey={playKey} />
+      <div className="detail-figures">
+        <figure>
+          <Figure pose={pose} view="front" motionMs={stepMs} />
+          <figcaption>正面（読み取り）</figcaption>
+        </figure>
+        <figure>
+          <AreaGuide pose={pose}>
+            <Figure pose={pose} view="back" motionMs={stepMs} bare />
+          </AreaGuide>
+          <figcaption>後ろ姿（送信）</figcaption>
+        </figure>
+      </div>
+      <p className="detail-now" aria-live="polite">
+        {pose === '-' ? '原姿' : `原画 ${getPose(pose).label}`}
+      </p>
       <p className="detail-desc">
         {getKana(kana)
           .signals.map((s) => getPose(s).label)

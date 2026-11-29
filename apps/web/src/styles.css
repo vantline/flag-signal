@@ -823,11 +823,11 @@ a {
   width: 92%;
   height: 92%;
 }
-.detail-player {
-  width: min(70vw, 280px);
-  height: min(70vw, 280px);
-  background: var(--surface);
-  border-radius: 12px;
+/* カナの送り方で、今どの原画か */
+.detail-now {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
 }
 
 /* 分析 */
