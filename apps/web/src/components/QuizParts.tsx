@@ -13,9 +13,28 @@ export function Judgement({ result }: { result: 'ok' | 'ng' | null }) {
   }, [result]);
   if (!result) return null;
   return (
-    <div className={`judgement ${result}`} aria-live="assertive">
-      {result === 'ok' ? '○' : '×'}
+    <div className={`judgement ${result}`} role="img" aria-live="assertive" aria-label={result === 'ok' ? '正解' : '不正解'}>
+      <JudgementMark result={result} />
     </div>
+  );
+}
+
+/**
+ * ○× のマーク。文字だとフォントで太さや大きさが変わるので線で描く。
+ * ○と×を同じ大きさにそろえ、白いふちを付けてキャラの絵に重なっても見やすくする
+ */
+function JudgementMark({ result }: { result: 'ok' | 'ng' }) {
+  const shape =
+    result === 'ok' ? (
+      <circle cx="100" cy="100" r="62" />
+    ) : (
+      <path d="M52 52 L148 148 M148 52 L52 148" />
+    );
+  return (
+    <svg viewBox="0 0 200 200" aria-hidden>
+      <g className="judgement-edge">{shape}</g>
+      <g className="judgement-line">{shape}</g>
+    </svg>
   );
 }
 

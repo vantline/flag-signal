@@ -257,8 +257,6 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: min(42vw, 200px);
-  font-weight: 900;
   pointer-events: none;
   animation:
     pop 0.25s ease-out,
@@ -269,11 +267,26 @@ a {
     opacity: 0.25;
   }
 }
-.judgement.ok {
-  color: rgba(31, 138, 76, 0.85);
+.judgement svg {
+  height: min(88%, 260px);
+  aspect-ratio: 1;
 }
-.judgement.ng {
-  color: rgba(209, 52, 47, 0.85);
+.judgement svg g {
+  fill: none;
+  stroke-linecap: round;
+}
+.judgement-edge {
+  stroke: #fff;
+  stroke-width: 30;
+}
+.judgement-line {
+  stroke-width: 20;
+}
+.judgement.ok .judgement-line {
+  stroke: var(--ok);
+}
+.judgement.ng .judgement-line {
+  stroke: var(--ng);
 }
 @keyframes pop {
   from {
