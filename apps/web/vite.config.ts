@@ -54,6 +54,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,mp3}'],
+        // 紹介ページ（/guide/）はアプリとは別のページ。オフライン用に保存せず、アプリの画面に差し替えない
+        globIgnores: ['guide/**'],
+        navigateFallbackDenylist: [/^\/guide(\/|$)/],
       },
     }),
   ],
