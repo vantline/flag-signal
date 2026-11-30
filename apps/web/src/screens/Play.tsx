@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { DEFAULT_SPEED, getMode, type ModeId, type PoseId } from '@flag-signal/domain';
+import {
+  DEFAULT_SPEED,
+  READ_SPEEDS,
+  getMode,
+  withReadSpeed,
+  type ModeId,
+  type PoseId,
+  type ReadSpeedId,
+  type SpeedProfile,
+} from '@flag-signal/domain';
 import { saveAttempts } from '../lib/db';
 import { formatPercent, formatSec, newId } from '../lib/format';
 import { generateQuestions, type QuizItem } from '../lib/generate';
@@ -12,8 +21,9 @@ import type { QuestionOutcome } from './runners/types';
 
 type Phase = 'ready' | 'loading' | 'playing' | 'result';
 
-/** v1 は全員同じ速度（concept 9章）。将来はここで人ごとの値を差し込む */
-const speed = DEFAULT_SPEED;
+/** 速さを選べるモード（カナと文章の読み取り） */
+const SPEED_MODES: readonly ModeId[] = ['kana-read', 'sentence-read'];
+
 
 const HOW_TO: Record<ModeId, string> = {
   'number-read': 'キャラの原画を見て、番号を答えよう',
@@ -32,6 +42,10 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<QuestionOutcome[]>([]);
   const [sessionId, setSessionId] = useState('');
+  // 速さは開くたびに「普通」から始める
+  const [readSpeed, setReadSpeed] = useState<ReadSpeedId>('normal');
+  const canPickSpeed = SPEED_MODES.includes(modeId);
+  const speed = canPickSpeed ? withReadSpeed(DEFAULT_SPEED, readSpeed) : DEFAULT_SPEED;
 
   const start = async () => {
     unlockAudio();
@@ -85,6 +99,18 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
         <div className="ready">
           <p className="how-to">{HOW_TO[modeId]}</p>
           <p className="set-info">{mode.setSize}問</p>
+          {canPickSpeed && (
+            <div className="speed-pick">
+              <span>速さ</span>
+              <div className="segmented" role="group" aria-label="速さ">
+                {READ_SPEEDS.map((r) => (
+                  <button key={r.id} aria-pressed={readSpeed === r.id} onClick={() => setReadSpeed(r.id)}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="toggle">
             <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} />
             <span>苦手を多めに出す</span>
@@ -148,7 +174,7 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   return (
     <div className="screen playing">
       {header}
-      {renderRunner(modeId, item, key, onDone, onJudged)}
+      {renderRunner(modeId, item, key, speed, onDone, onJudged)}
     </div>
   );
 }
@@ -157,6 +183,7 @@ function renderRunner(
   modeId: ModeId,
   item: QuizItem,
   key: string,
+  speed: SpeedProfile,
   onDone: (o: QuestionOutcome) => void,
   onJudged: (o: QuestionOutcome) => void,
 ) {

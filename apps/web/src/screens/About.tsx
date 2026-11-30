@@ -41,6 +41,12 @@ export function About() {
           <dd>横浜第79団 T山本</dd>
         </div>
       </dl>
+
+      <p className="about-unofficial">
+        このアプリは、ボーイスカウト日本連盟の
+        <br />
+        公式アプリではありません。
+      </p>
     </div>
   );
 }

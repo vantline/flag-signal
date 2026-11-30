@@ -38,7 +38,10 @@ export function Chart() {
 
       <div className="chart">
         {GROUPS.map((g) => (
-          <section key={g.first} className="chart-group" aria-label={`${getPose(g.first).label}から始まる文字`}>
+          <section key={g.first} className="chart-group" aria-labelledby={`chart-head-${g.first}`}>
+            <h2 className="chart-head" id={`chart-head-${g.first}`}>
+              原画{getPose(g.first).label}から始まる
+            </h2>
             {g.items.map((k) => (
               <button key={k.kana} className="chart-row" onClick={() => setKana(k.kana)}>
                 <span className="chart-path">

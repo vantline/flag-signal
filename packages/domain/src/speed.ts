@@ -23,6 +23,21 @@ export const DEFAULT_SPEED: SpeedProfile = {
   gestureMs: 500,
 };
 
+/** 読み取りの速さ（ゆっくり・普通・速い）。変わるのは原画と区切りの長さだけ */
+export type ReadSpeedId = 'slow' | 'normal' | 'fast';
+
+export const READ_SPEEDS: readonly { id: ReadSpeedId; label: string; poseMs: number; gapMs: number }[] = [
+  { id: 'slow', label: 'ゆっくり', poseMs: 1800, gapMs: 1200 },
+  { id: 'normal', label: '普通', poseMs: DEFAULT_SPEED.poseMs, gapMs: DEFAULT_SPEED.gapMs },
+  { id: 'fast', label: '速い', poseMs: 800, gapMs: 550 },
+];
+
+/** 読み取りの速さを当てた速度設定 */
+export function withReadSpeed(base: SpeedProfile, id: ReadSpeedId): SpeedProfile {
+  const r = READ_SPEEDS.find((x) => x.id === id) ?? READ_SPEEDS[1];
+  return { ...base, poseMs: r.poseMs, gapMs: r.gapMs };
+}
+
 export interface TimelineStep {
   pose: PoseId;
   ms: number;

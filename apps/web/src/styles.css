@@ -200,6 +200,16 @@ a {
   margin: 0;
   color: var(--ink-soft);
 }
+.speed-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.speed-pick .segmented {
+  margin-bottom: 0;
+}
 .toggle {
   display: flex;
   align-items: center;
@@ -692,7 +702,17 @@ a {
   background: var(--surface);
   border: 1.5px solid var(--line);
   border-radius: 12px;
-  padding: 4px 10px;
+  padding: 0 10px 4px;
+  overflow: hidden;
+}
+/* ブロックの先頭行。左右はブロックの端まで色を付ける */
+.chart-head {
+  margin: 0 -10px 2px;
+  padding: 6px 12px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 .chart-row {
   display: flex;
@@ -1009,4 +1029,10 @@ a {
   margin: 0;
   font-weight: 700;
   text-align: right;
+}
+.about-unofficial {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-align: center;
 }

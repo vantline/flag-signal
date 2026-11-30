@@ -16,6 +16,8 @@ import {
   pickFresh,
   freshness,
   pickSeries,
+  READ_SPEEDS,
+  withReadSpeed,
   poseFromAreas,
   toSignalLetters,
   validateSignalText,
@@ -165,6 +167,17 @@ describe('読み取りのタイムライン', () => {
     expect(t.map((s) => s.pose)).toEqual(['9', '3', '-', '11', '-']);
     expect(t.map((s) => s.letterIndex)).toEqual([0, 0, 0, 1, 1]);
     expect(t[2]).toMatchObject({ isGap: true, ms: DEFAULT_SPEED.gapMs });
+  });
+
+  it('速さを選ぶと、原画と区切りの長さだけが変わる。普通は既定と同じ', () => {
+    expect(READ_SPEEDS.map((r) => r.label)).toEqual(['ゆっくり', '普通', '速い']);
+    expect(withReadSpeed(DEFAULT_SPEED, 'normal')).toEqual(DEFAULT_SPEED);
+    const slow = withReadSpeed(DEFAULT_SPEED, 'slow');
+    const fast = withReadSpeed(DEFAULT_SPEED, 'fast');
+    expect(slow.poseMs).toBeGreaterThan(DEFAULT_SPEED.poseMs);
+    expect(fast.poseMs).toBeLessThan(DEFAULT_SPEED.poseMs);
+    expect(fast.holdMs).toBe(DEFAULT_SPEED.holdMs);
+    expect(buildTimeline(['ア'], fast)[0].ms).toBe(fast.poseMs);
   });
 });
 
