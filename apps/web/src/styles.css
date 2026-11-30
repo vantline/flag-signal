@@ -1023,12 +1023,16 @@ a {
   border-top: 1px dashed var(--line);
 }
 .about-list dt {
+  flex: none;
   color: var(--ink-soft);
 }
 .about-list dd {
   margin: 0;
+  min-width: 0;
   font-weight: 700;
   text-align: right;
+  /* メールアドレスが長くても画面からはみ出さないように */
+  overflow-wrap: anywhere;
 }
 .about-unofficial {
   margin: 14px 0 0;

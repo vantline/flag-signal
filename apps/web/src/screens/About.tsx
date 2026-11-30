@@ -37,8 +37,10 @@ export function About() {
           <dd>{__BUILD_DATE__}</dd>
         </div>
         <div>
-          <dt>制作者</dt>
-          <dd>横浜第79団 T山本</dd>
+          <dt>お問い合わせ</dt>
+          <dd>
+            <a href="mailto:flag-signal-app@googlegroups.com">flag-signal-app@googlegroups.com</a>
+          </dd>
         </div>
       </dl>
 
