@@ -72,8 +72,8 @@ export function KanaKeyboard({
   /** 最後の行の空いているところに置くボタン（消す・回答など） */
   extra?: React.ReactNode;
 }) {
-  // 縦に「アイウエオ」、横に「アカサタナ…ワ」と並べる（10列×5段）。濁点・半濁点は下の段
-  const columns = GOJUON_ROWS.slice(0, 10);
+  // 縦に「アイウエオ」、横は五十音表と同じく右から「アカサタナ…ワ」と並べる（10列×5段）。濁点・半濁点は下の段
+  const columns = GOJUON_ROWS.slice(0, 10).reverse();
   const marks2 = (k: string) => marks?.[k] ?? '';
   const key = (k: string) => (
     <button key={k} className={`key ${marks2(k)}`} disabled={disabled} onClick={() => onKey(k)}>
