@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { getKana, getPose, kanaFromSignals, type PoseId } from '@flag-signal/domain';
 import { MiniPose } from '../../components/Figure';
 import { SendPad } from '../../components/SendPad';
@@ -151,91 +151,92 @@ export function KanaSendRunner({ question, speed, onDone, onJudged }: RunnerProp
   );
 }
 
-/** 文章送信: 文章を1文字ずつ送る。間違えたらその文字をやり直す */
+/**
+ * 文章送信: 文章を1文字ずつ送る。原姿で1文字確定すると、その文字の下に●を付けて次の文字へ進む。
+ * 1文字ごとの○×は出さず、最後の文字を送り終えたときにまとめて判定する。
+ */
 export function SentenceSendRunner({ question, speed, onDone, onJudged }: RunnerProps<QuestionWithLetters>) {
   const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged }, 1500);
   const letters = question.letters;
-  const [index, setIndex] = useState(0);
-  const [marks, setMarks] = useState<('ok' | 'ng' | undefined)[]>([]);
-  const [flash, setFlash] = useState<{ key: number; result: 'ok' | 'ng' } | null>(null);
+  /** 送った文字（原画の並びから読んだカナ。読めなければ ?） */
+  const [sent, setSent] = useState<string[]>([]);
   const [showHint, setShowHint] = useState(false);
-  const state = useRef({ index: 0, mistakes: 0, letterStart: 0, firstWrong: '' as string, letterInputs: [] as string[], records: [] as AttemptDraft[], totalMistakes: 0 });
+  const state = useRef({ letterStart: 0, records: [] as AttemptDraft[], answers: [] as string[] });
+  const index = sent.length;
 
   const input = useLetterInput((signals, kana) => {
     const s = state.current;
-    if (outcome || s.index >= letters.length) return;
-    const expected = letters[s.index];
+    if (outcome || s.answers.length >= letters.length) return;
+    const i = s.answers.length;
+    const expected = letters[i];
+    const answer = kana ?? '?';
     const now = elapsed();
-    s.letterInputs.push(...signals, '-');
-    if (kana === expected) {
-      const clean = s.mistakes === 0;
-      s.records.push({
-        kind: 'kana',
-        item: expected,
-        answer: clean ? expected : s.firstWrong,
-        correct: clean,
-        ms: now - s.letterStart,
-        inputs: s.letterInputs,
-        revealed: showHint,
+    s.records.push({
+      kind: 'kana',
+      item: expected,
+      answer,
+      correct: answer === expected,
+      ms: now - s.letterStart,
+      inputs: [...signals, '-'],
+      revealed: showHint,
+    });
+    s.answers.push(answer);
+    s.letterStart = now;
+    setSent([...s.answers]);
+    setShowHint(false);
+    if (s.answers.length >= letters.length) {
+      const correct = s.answers.every((a, j) => a === letters[j]);
+      finish({
+        correct,
+        ms: now,
+        label: question.text,
+        records: [
+          { kind: 'sentence', item: letters.join(''), answer: s.answers.join(''), correct, ms: now },
+          ...s.records,
+        ],
       });
-      const done = s.index;
-      setMarks((m) => {
-        const c = [...m];
-        c[done] = clean ? 'ok' : 'ng';
-        return c;
-      });
-      s.index++;
-      s.mistakes = 0;
-      s.firstWrong = '';
-      s.letterInputs = [];
-      s.letterStart = now;
-      setIndex(s.index);
-      setShowHint(false);
-      if (s.index >= letters.length) {
-        const correct = s.totalMistakes === 0;
-        finish({
-          correct,
-          ms: now,
-          label: question.text,
-          records: [
-            { kind: 'sentence', item: letters.join(''), answer: letters.join(''), correct, ms: now },
-            ...s.records,
-          ],
-        });
-      } else {
-        setFlash({ key: Date.now(), result: 'ok' });
-      }
-    } else {
-      if (s.mistakes === 0) s.firstWrong = kana ?? '?';
-      s.mistakes++;
-      s.totalMistakes++;
-      setShowHint(true);
-      setFlash({ key: Date.now(), result: 'ng' });
     }
   });
+
+  /** 1文字目から送り直す。送った文字と、送りかけの原画を消す（かかった時間は最初から数え続ける） */
+  const restart = () => {
+    state.current = { letterStart: elapsed(), records: [], answers: [] };
+    input.clear();
+    setSent([]);
+    setShowHint(false);
+  };
 
   return (
     <div className="runner">
       <div className="letters target-letters">
-        {letters.map((l, i) => (
-          <span key={i} className={`letter ${marks[i] ?? ''} ${i === index && !outcome ? 'current' : ''}`}>
-            {l}
-          </span>
-        ))}
+        {letters.map((l, i) => {
+          const done = i < sent.length;
+          const ok = sent[i] === l;
+          // 送る前の文字にも「●」の高さを取っておき、送ったら見せる
+          const cls = outcome ? (ok ? 'ok' : 'ng') : done ? 'sent' : i === index ? 'current' : '';
+          return (
+            <span key={i} className={`letter ${cls}`}>
+              {l}
+              {outcome ? (
+                !ok && <small>{sent[i]}</small>
+              ) : (
+                <small className={`sent-mark${done ? ' on' : ''}`} aria-label={done ? '送信済み' : undefined}>
+                  ●
+                </small>
+              )}
+            </span>
+          );
+        })}
       </div>
       <BufferRow buffer={input.buffer} />
       <div className="pad-wrap">
         <SendPad speed={speed} onPose={input.onPose} disabled={!!outcome} shownPose={input.shown} />
-        {outcome ? (
-          <Judgement result={outcome.correct ? 'ok' : 'ng'} />
-        ) : (
-          flash && <SmallFlash key={flash.key} result={flash.result} />
-        )}
+        <Judgement result={outcome ? (outcome.correct ? 'ok' : 'ng') : null} />
       </div>
       {!outcome && (
         <div className="tool-row">
-          <button className="btn" onClick={input.clear}>
-            やり直し
+          <button className="btn" onClick={restart} disabled={sent.length === 0 && input.buffer.length === 0}>
+            最初から送り直す
           </button>
           <button className="btn" onClick={() => setShowHint(true)} disabled={showHint}>
             ヒント
@@ -245,7 +246,7 @@ export function SentenceSendRunner({ question, speed, onDone, onJudged }: Runner
       {!outcome && showHint && index < letters.length && <Expected signals={getKana(letters[index]).signals} />}
       {outcome && !outcome.correct && (
         <>
-          <p className="help">まちがえた文字があったよ（赤い文字）</p>
+          <p className="help">まちがえた文字があったよ（赤い文字。下は送った文字）</p>
           <button className="btn primary next-btn" onClick={next}>
             次へ
           </button>
@@ -253,15 +254,4 @@ export function SentenceSendRunner({ question, speed, onDone, onJudged }: Runner
       )}
     </div>
   );
-}
-
-/** 文章送信の1文字ごとの○× */
-function SmallFlash({ result }: { result: 'ok' | 'ng' }) {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const t = window.setTimeout(() => setVisible(false), 600);
-    return () => window.clearTimeout(t);
-  }, []);
-  if (!visible) return null;
-  return <Judgement result={result} />;
 }

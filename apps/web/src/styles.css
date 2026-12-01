@@ -414,6 +414,20 @@ a {
 .target-letters .letter {
   font-size: 1.5rem;
 }
+/* 文章送信: 送り終えた文字。下の●で送ったことが分かる */
+.letter.sent {
+  background: var(--bg);
+  color: var(--ink-soft);
+}
+.letter small.sent-mark {
+  color: var(--send);
+  font-size: 0.6rem;
+  line-height: 1.2;
+  visibility: hidden;
+}
+.letter small.sent-mark.on {
+  visibility: visible;
+}
 .placeholder {
   color: var(--ink-soft);
   font-size: 0.9rem;

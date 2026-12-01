@@ -24,20 +24,25 @@ type Phase = 'ready' | 'loading' | 'playing' | 'result';
 /** 速さを選べるモード（カナと文章の読み取り） */
 const SPEED_MODES: readonly ModeId[] = ['kana-read', 'sentence-read'];
 
-/** 選んだ速さを覚えておき、次も同じ速さで始める。初めては「普通」（この端末のブラウザだけに残す） */
-const SPEED_KEY = 'flag-signal.readSpeed';
-function loadReadSpeed(): ReadSpeedId {
+/**
+ * 選んだ速さを覚えておき、次も同じ速さで始める。カナと文章で別々に覚える。
+ * 初めては「普通」（この端末のブラウザだけに残す）
+ */
+const speedKey = (modeId: ModeId) => `flag-signal.readSpeed.${modeId}`;
+/** モードごとに分ける前の保存先。分けたあと最初の1回だけ使う */
+const OLD_SPEED_KEY = 'flag-signal.readSpeed';
+function loadReadSpeed(modeId: ModeId): ReadSpeedId {
   try {
-    const v = localStorage.getItem(SPEED_KEY);
+    const v = localStorage.getItem(speedKey(modeId)) ?? localStorage.getItem(OLD_SPEED_KEY);
     if (READ_SPEEDS.some((r) => r.id === v)) return v as ReadSpeedId;
   } catch {
     // 読めない環境では普通にする
   }
   return 'normal';
 }
-function saveReadSpeed(id: ReadSpeedId) {
+function saveReadSpeed(modeId: ModeId, id: ReadSpeedId) {
   try {
-    localStorage.setItem(SPEED_KEY, id);
+    localStorage.setItem(speedKey(modeId), id);
   } catch {
     // 保存できなくても、この回は選んだ速さで進める
   }
@@ -61,11 +66,11 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<QuestionOutcome[]>([]);
   const [sessionId, setSessionId] = useState('');
-  const [readSpeed, setReadSpeed] = useState<ReadSpeedId>(loadReadSpeed);
+  const [readSpeed, setReadSpeed] = useState<ReadSpeedId>(() => loadReadSpeed(modeId));
   const canPickSpeed = SPEED_MODES.includes(modeId);
   const pickSpeed = (id: ReadSpeedId) => {
     setReadSpeed(id);
-    saveReadSpeed(id);
+    saveReadSpeed(modeId, id);
   };
   const speed = canPickSpeed ? withReadSpeed(DEFAULT_SPEED, readSpeed) : DEFAULT_SPEED;
 
