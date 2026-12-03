@@ -2,9 +2,12 @@ import {
   KANA,
   NUMBER_POSE_IDS,
   itemStats,
+  kanaBandItems,
   median,
   pickFresh,
+  sentencesInRange,
   weakWeight,
+  type LevelRow,
   type ModeDef,
   type PoseId,
 } from '@flag-signal/domain';
@@ -69,6 +72,60 @@ export async function generateQuestions(mode: ModeDef, weak: boolean): Promise<Q
         unique: true,
         keyOf: (q) => q.letters.join(''),
       }).map((q) => ({ kind: 'sentence', q }));
+    }
+  }
+}
+
+/**
+ * タイムアタックの出題。レベルで出題の範囲が変わるので、1問ずつ作る。
+ * 記録は始めるときに1回だけ読み、ゲーム中に出した問題を足していく。
+ * 苦手の重み付けは使わない（人によって難しさが変わり、比べられなくなるため）
+ */
+export interface GameQuestionSource {
+  next(row: LevelRow): QuizItem;
+}
+
+export async function createGameQuestionSource(mode: ModeDef): Promise<GameQuestionSource> {
+  const attempts = await loadAttempts();
+  switch (mode.subject) {
+    case 'number': {
+      const history = historyFor(attempts, mode, 'pose') as PoseId[];
+      return {
+        next() {
+          const [pose] = pickFresh(NUMBER_POSE_IDS, 1, { history });
+          history.push(pose);
+          return { kind: 'pose', pose };
+        },
+      };
+    }
+    case 'kana': {
+      const history = historyFor(attempts, mode, 'kana');
+      return {
+        next(row) {
+          const { items, weightOf } = kanaBandItems(row.kanaBand);
+          const [kana] = pickFresh(items, 1, { history, weightOf });
+          history.push(kana);
+          return { kind: 'kana', kana };
+        },
+      };
+    }
+    case 'sentence': {
+      const all = await fileQuestionSource.list();
+      const keyOf = (q: QuestionWithLetters) => q.letters.join('');
+      const byKey = new Map(all.map((q) => [keyOf(q), q]));
+      const history = historyFor(attempts, mode, 'sentence').flatMap((k) => byKey.get(k) ?? []);
+      // 1回のゲームの中では同じ文章を出さない（出せるものがなくなったら許す）
+      const used = new Set<string>();
+      return {
+        next(row) {
+          const range = row.letters ?? { min: 1, max: 99 };
+          const candidates = sentencesInRange(all, (q) => q.letters.length, range, (q) => used.has(keyOf(q)));
+          const [q] = pickFresh(candidates, 1, { history, keyOf });
+          used.add(keyOf(q));
+          history.push(q);
+          return { kind: 'sentence', q };
+        },
+      };
     }
   }
 }

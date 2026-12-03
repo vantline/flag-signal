@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_SPEED,
+  GAME_RULE_VERSION,
   READ_SPEEDS,
+  applyReadSpeedFactor,
   gameRule,
   getMode,
   isGameOver,
   judgeGame,
+  levelOf,
+  levelRow,
   startGame,
   tickGame,
   withReadSpeed,
   type GameState,
+  type LevelRow,
   type ModeId,
   type PoseId,
   type ReadSpeedId,
@@ -17,7 +22,7 @@ import {
 } from '@flag-signal/domain';
 import { saveAttempts } from '../lib/db';
 import { formatPercent, formatSec, newId } from '../lib/format';
-import { generateQuestions, type QuizItem } from '../lib/generate';
+import { createGameQuestionSource, generateQuestions, type GameQuestionSource, type QuizItem } from '../lib/generate';
 import { navigate } from '../lib/router';
 import { playSound, unlockAudio } from '../lib/sound';
 import type { QuestionWithLetters } from '../lib/questions';
@@ -62,11 +67,34 @@ function loadReadSpeed(modeId: ModeId): ReadSpeedId {
   return READ_SPEEDS.some((r) => r.id === v) ? (v as ReadSpeedId) : 'normal';
 }
 
-/** タイムアタックの最高記録（モードごと） */
-const bestKey = (modeId: ModeId) => `flag-signal.best.${modeId}`;
-function loadBest(modeId: ModeId): number {
-  const n = Number(loadSetting(bestKey(modeId)));
-  return Number.isFinite(n) && n > 0 ? n : 0;
+/**
+ * タイムアタックの最高記録（モードごと）。得点と到達レベルを残す。
+ * ルールが変わると比べられないので、ルールのバージョンごとに分ける
+ */
+interface Best {
+  score: number;
+  level: number;
+}
+const bestKey = (modeId: ModeId) => `flag-signal.best.v${GAME_RULE_VERSION}.${modeId}`;
+function loadBest(modeId: ModeId): Best {
+  try {
+    const v = JSON.parse(loadSetting(bestKey(modeId)) ?? 'null') as Partial<Best> | null;
+    if (v && typeof v.score === 'number' && v.score > 0) return { score: v.score, level: Number(v.level) || 1 };
+  } catch {
+    // 読めないときは記録なし
+  }
+  return { score: 0, level: 0 };
+}
+
+/** 秒の表示。整数ならそのまま、そうでなければ小数1桁 */
+const fmtSec = (ms: number) => (ms % 1000 === 0 ? String(ms / 1000) : (ms / 1000).toFixed(1));
+
+/** レベルが上がったときに添える一言（問題の範囲や表示の速さが変わるとき） */
+function levelUpNote(prev: LevelRow, next: LevelRow): string | undefined {
+  if (prev.kanaBand !== next.kanaBand) return next.kanaBand === 'longMore' ? '長いカナも出るよ' : 'いろいろなカナが出るよ';
+  if (prev.letters && next.letters && next.letters.min > prev.letters.min) return '文章が長くなるよ';
+  if ((next.readSpeedFactor ?? 1) < (prev.readSpeedFactor ?? 1)) return '表示が速くなるよ';
+  return undefined;
 }
 
 const HOW_TO: Record<ModeId, string> = {
@@ -96,7 +124,7 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   };
   // 同じ速さなら同じものを渡す。描画のたびに作り直すと、再生中の原画が最初からやり直しになる
   // （タイムアタックは残り時間の表示で何度も描画し直すため）
-  const speed = useMemo(
+  const baseSpeed = useMemo(
     () => (canPickSpeed ? withReadSpeed(DEFAULT_SPEED, readSpeed) : DEFAULT_SPEED),
     [canPickSpeed, readSpeed],
   );
@@ -109,15 +137,24 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   const [game, setGame] = useState<GameState>(() => startGame(rule));
   const [best, setBest] = useState(() => loadBest(modeId));
   const [newRecord, setNewRecord] = useState(false);
-  /** 正解・不正解で増減した秒数を一瞬見せる */
-  const [delta, setDelta] = useState<{ ms: number; key: number } | null>(null);
+  /** 正解・不正解で実際に増減した時間を一瞬見せる（満タンで増えなかったときは MAX） */
+  const [delta, setDelta] = useState<{ ms: number; max: boolean; key: number } | null>(null);
+  /** 各問題を出したときのレベル（items と同じ並び） */
+  const [itemLevels, setItemLevels] = useState<number[]>([]);
+  /** レベルアップの表示（次の問題を出す前に、持ち時間を減らさずに見せる） */
+  const [levelUp, setLevelUp] = useState<{ level: number; row: LevelRow; note?: string } | null>(null);
   const gameRef = useRef(game);
   /** 持ち時間が減っている最中か（問題を出し終えてから答えるまで） */
   const running = useRef(false);
   const lastTick = useRef(0);
   const ended = useRef(false);
-  const fetching = useRef(false);
+  const source = useRef<GameQuestionSource | null>(null);
   const isGame = kind === 'game';
+
+  // 読み取りは、レベルの倍率で表示を速くする（倍率が同じなら同じものを渡す）
+  const level = isGame ? (itemLevels[index] ?? 1) : 1;
+  const factor = isGame && mode.direction === 'read' ? (levelRow(rule, level).readSpeedFactor ?? 1) : 1;
+  const speed = useMemo(() => applyReadSpeedFactor(baseSpeed, factor), [baseSpeed, factor]);
 
   const updateGame = (g: GameState) => {
     gameRef.current = g;
@@ -136,12 +173,14 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
     if (ended.current) return;
     ended.current = true;
     running.current = false;
-    const score = gameRef.current.score;
+    const { score, correct } = gameRef.current;
+    const reached = levelOf(rule, correct);
     const prev = loadBest(modeId);
-    setNewRecord(score > prev);
-    if (score > prev) {
-      saveSetting(bestKey(modeId), String(score));
-      setBest(score);
+    setNewRecord(score > prev.score);
+    if (score > prev.score) {
+      const b = { score, level: reached };
+      saveSetting(bestKey(modeId), JSON.stringify(b));
+      setBest(b);
     }
     setPhase('result');
   };
@@ -166,17 +205,22 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   const start = async () => {
     unlockAudio();
     setPhase('loading');
-    const qs = await generateQuestions(mode, weak);
-    setItems(qs);
+    if (isGame) {
+      source.current = await createGameQuestionSource(mode);
+      setItems([source.current.next(levelRow(rule, 1))]);
+      setItemLevels([1]);
+    } else {
+      setItems(await generateQuestions(mode, weak));
+    }
     setIndex(0);
     setOutcomes([]);
     setSessionId(newId());
     updateGame(startGame(rule));
     running.current = false;
     ended.current = false;
-    fetching.current = false;
     setNewRecord(false);
     setDelta(null);
+    setLevelUp(null);
     setPhase('playing');
     playSound('question');
   };
@@ -185,16 +229,25 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   const onJudged = (o: QuestionOutcome) => {
     const ts = Date.now();
     void saveAttempts(
-      o.records.map((r) => ({ ...r, ts, sessionId, mode: modeId, speed, ...(isGame ? { game: true } : {}) })),
+      o.records.map((r) => ({
+        ...r,
+        ts,
+        sessionId,
+        mode: modeId,
+        speed,
+        ...(isGame ? { game: true, level: itemLevels[index] ?? 1 } : {}),
+      })),
     );
     if (!isGame || ended.current) return;
     tick();
     running.current = false;
     const item = items[index];
     const points = item?.kind === 'sentence' ? (item.q as QuestionWithLetters).letters.length : 1;
+    const before = gameRef.current.remainingMs;
     const g = judgeGame(gameRef.current, rule, o.correct, points);
     updateGame(g);
-    setDelta({ ms: o.correct ? rule.bonusMs : -rule.penaltyMs, key: ts });
+    const gained = g.remainingMs - before;
+    setDelta({ ms: gained, max: o.correct && gained === 0, key: ts });
     // 時間切れでも、○×を少し見せてから終える
     if (isGameOver(g)) window.setTimeout(endGame, 1000);
   };
@@ -203,17 +256,26 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
     const all = [...outcomes, o];
     setOutcomes(all);
     if (isGame) {
-      if (ended.current) return;
-      // 問題が足りなくなる前に、次の分を作っておく
-      if (index + 3 >= items.length && !fetching.current) {
-        fetching.current = true;
-        void generateQuestions(mode, weak).then((qs) => {
-          setItems((prev) => [...prev, ...qs]);
-          fetching.current = false;
-        });
+      if (ended.current || !source.current) return;
+      // 次の問題は、今のレベル（正解数）で作る
+      const prevLevel = itemLevels[index] ?? 1;
+      const nextLevel = levelOf(rule, gameRef.current.correct);
+      const row = levelRow(rule, nextLevel);
+      const nextItem = source.current.next(row);
+      const advance = () => {
+        if (ended.current) return;
+        setLevelUp(null);
+        setItems((prev) => [...prev, nextItem]);
+        setItemLevels((prev) => [...prev, nextLevel]);
+        setIndex((i) => i + 1);
+        playSound('question');
+      };
+      if (nextLevel > prevLevel) {
+        setLevelUp({ level: nextLevel, row, note: levelUpNote(levelRow(rule, prevLevel), row) });
+        window.setTimeout(advance, 1400);
+      } else {
+        advance();
       }
-      setIndex(index + 1);
-      playSound('question');
       return;
     }
     if (index + 1 >= items.length) {
@@ -255,13 +317,14 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
           {isGame ? (
             <div className="game-info">
               <p className="game-rule">
-                持ち時間 {sec(rule.startMs)}。正解で +{sec(rule.bonusMs)}、まちがえると −{sec(rule.penaltyMs)}。
+                持ち時間 {sec(rule.startMs)}（これより増えない）。正解で時間がふえるけど、レベルが上がるとふえる時間が少なくなるよ。まちがえると −{sec(rule.penaltyMs)}。
                 <br />
                 0秒になったら終わり。
                 {mode.subject === 'sentence' ? '得点は正解した文章の文字数' : '得点は正解の数'}
               </p>
               <p className="game-best">
-                最高記録 <strong>{best > 0 ? `${best}点` : 'まだなし'}</strong>
+                最高記録 <strong>{best.score > 0 ? `${best.score}点` : 'まだなし'}</strong>
+                {best.score > 0 && <span className="game-best-level">（レベル{best.level}）</span>}
               </p>
             </div>
           ) : (
@@ -279,10 +342,13 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
               </div>
             </div>
           )}
-          <label className="toggle">
-            <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} />
-            <span>苦手を多めに出す</span>
-          </label>
+          {/* タイムアタックは苦手の重み付けを使わない（人によって難しさが変わり、比べられなくなるため） */}
+          {!isGame && (
+            <label className="toggle">
+              <input type="checkbox" checked={weak} onChange={(e) => setWeak(e.target.checked)} />
+              <span>苦手を多めに出す</span>
+            </label>
+          )}
           <button className="btn primary big" onClick={start} disabled={phase === 'loading'}>
             スタート
           </button>
@@ -305,8 +371,9 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
               <p className="result-score">
                 <strong>{game.score}</strong> 点
               </p>
+              <p className="game-reached">レベル{levelOf(rule, game.correct)}まで行けた！</p>
               <p className={`game-best${newRecord ? ' new' : ''}`}>
-                {newRecord ? '新記録！' : `最高記録 ${best}点`}
+                {newRecord ? '新記録！' : `最高記録 ${best.score}点（レベル${best.level}）`}
               </p>
             </>
           ) : (
@@ -357,8 +424,22 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   return (
     <div className="screen playing">
       {header}
-      {isGame && <GameBar remainingMs={game.remainingMs} fullMs={rule.startMs} delta={delta} />}
-      {item ? (
+      {isGame && (
+        <GameBar
+          remainingMs={game.remainingMs}
+          fullMs={rule.startMs}
+          level={levelOf(rule, game.correct)}
+          bonusMs={levelRow(rule, levelOf(rule, game.correct)).bonusMs}
+          delta={delta}
+        />
+      )}
+      {levelUp ? (
+        <div className="level-up" role="status">
+          <p className="level-up-title">レベル{levelUp.level}！</p>
+          <p className="level-up-bonus">正解 +{fmtSec(levelUp.row.bonusMs)}秒</p>
+          {levelUp.note && <p className="level-up-note">{levelUp.note}</p>}
+        </div>
+      ) : item ? (
         renderRunner(modeId, item, key, speed, onDone, onJudged, onClockStart, isGame)
       ) : (
         <p className="note">問題を準備中…</p>
@@ -371,11 +452,15 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
 function GameBar({
   remainingMs,
   fullMs,
+  level,
+  bonusMs,
   delta,
 }: {
   remainingMs: number;
   fullMs: number;
-  delta: { ms: number; key: number } | null;
+  level: number;
+  bonusMs: number;
+  delta: { ms: number; max: boolean; key: number } | null;
 }) {
   const ratio = Math.min(1, remainingMs / fullMs);
   const low = remainingMs <= 5000;
@@ -387,10 +472,12 @@ function GameBar({
       <span className="game-meter">
         <span className="game-meter-fill" style={{ width: `${ratio * 100}%` }} />
       </span>
+      <span className="game-level">
+        Lv{level}　正解 +{fmtSec(bonusMs)}秒
+      </span>
       {delta && (
-        <span key={delta.key} className={`game-delta ${delta.ms > 0 ? 'up' : 'down'}`}>
-          {delta.ms > 0 ? '+' : '−'}
-          {Math.round(Math.abs(delta.ms) / 1000)}秒
+        <span key={delta.key} className={`game-delta ${delta.ms > 0 || delta.max ? 'up' : 'down'}`}>
+          {delta.max ? 'MAX' : `${delta.ms > 0 ? '+' : '−'}${fmtSec(Math.abs(delta.ms))}秒`}
         </span>
       )}
     </div>

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GAME_RULES,
+  LONG_KANA_WEIGHT,
+  MIN_GAP_MS,
+  MIN_POSE_MS,
+  MODES,
+  applyReadSpeedFactor,
   gameRule,
   isGameOver,
   judgeGame,
+  kanaBandItems,
+  levelOf,
+  levelRow,
+  sentencesInRange,
   startGame,
   tickGame,
+  type LevelRow,
+  type ModeId,
   KANA,
   NUMBER_POSE_IDS,
   POSES,
@@ -293,28 +303,109 @@ describe('出題の頻度の調整', () => {
 });
 
 describe('タイムアタック', () => {
-  const rule = { startMs: 10_000, bonusMs: 2_000, penaltyMs: 3_000 };
+  const rule = {
+    startMs: 10_000,
+    penaltyMs: 3_000,
+    levelEvery: 2,
+    levels: [{ bonusMs: 2_000 }, { bonusMs: 1_000 }, { bonusMs: 500 }],
+  };
 
-  it('正解で時間が増え、得点が入る', () => {
-    const s = judgeGame(startGame(rule), rule, true, 4);
-    expect(s).toEqual({ remainingMs: 12_000, score: 4, correct: 1, answered: 1 });
+  it('正解数でレベルが決まり、最後の行より先は最後の行のまま', () => {
+    expect([0, 1, 2, 3, 4, 5, 100].map((c) => levelOf(rule, c))).toEqual([1, 1, 2, 2, 3, 3, 3]);
+    expect(levelRow(rule, 3).bonusMs).toBe(500);
+    expect(levelRow(rule, 9).bonusMs).toBe(500);
   });
 
-  it('不正解で時間が減り、得点は入らない', () => {
+  it('増える時間は答える時点のレベルの値', () => {
+    // 正解1のとき（レベル1）に正解 → レベル2に上がるが、増えるのはレベル1の2秒
+    let s = { remainingMs: 5_000, score: 1, correct: 1, answered: 1 };
+    s = judgeGame(s, rule, true, 1);
+    expect(s.remainingMs).toBe(7_000);
+    expect(levelOf(rule, s.correct)).toBe(2);
+    s = judgeGame(s, rule, true, 1);
+    expect(s.remainingMs).toBe(8_000);
+  });
+
+  it('時間切れのあとに正解しても、時間は戻らない', () => {
+    const s = judgeGame({ remainingMs: 0, score: 3, correct: 3, answered: 4 }, rule, true, 1);
+    expect(s).toEqual({ remainingMs: 0, score: 3, correct: 3, answered: 5 });
+  });
+
+  it('正解しても最初の持ち時間を超えない', () => {
+    const s = judgeGame({ remainingMs: 9_500, score: 0, correct: 0, answered: 0 }, rule, true, 1);
+    expect(s.remainingMs).toBe(10_000);
+  });
+
+  it('不正解で時間が減り、得点は入らない。0より下にならない', () => {
     const s = judgeGame(startGame(rule), rule, false, 4);
     expect(s).toEqual({ remainingMs: 7_000, score: 0, correct: 0, answered: 1 });
+    const t = judgeGame(tickGame(s, 6_000), rule, false, 1);
+    expect(t.remainingMs).toBe(0);
+    expect(isGameOver(t)).toBe(true);
   });
 
-  it('時間は0より下にならず、0で終わり', () => {
-    let s = tickGame(startGame(rule), 9_000);
-    expect(isGameOver(s)).toBe(false);
-    s = judgeGame(s, rule, false, 1);
-    expect(s.remainingMs).toBe(0);
+  /** 1問にかかるいちばん短い時間（全問正解で回し続ける） */
+  const fastestMs = (mode: ModeId, row: LevelRow) => {
+    if (mode.startsWith('sentence')) {
+      const letters = row.letters?.min ?? 2;
+      return letters * (mode.endsWith('read') ? 500 : 1_000);
+    }
+    return 800;
+  };
+
+  it.each(MODES.map((m) => m.id))('%s: どんなに速くても必ず終わる', (mode) => {
+    const r = gameRule(mode);
+    const last = r.levels[r.levels.length - 1];
+    expect(last.bonusMs).toBeLessThan(fastestMs(mode, last));
+    let s = startGame(r);
+    let n = 0;
+    while (!isGameOver(s) && n < 10_000) {
+      const row = levelRow(r, levelOf(r, s.correct));
+      // 答える前に時間が切れたら、そこで終わる（アプリと同じ）
+      s = tickGame(s, fastestMs(mode, row));
+      if (isGameOver(s)) break;
+      s = judgeGame(s, r, true, 1);
+      n++;
+    }
     expect(isGameOver(s)).toBe(true);
+    expect(n).toBeLessThan(1_000);
   });
 
-  it('モードごとのルールを引ける', () => {
-    expect(gameRule('sentence-send')).toBe(GAME_RULES.sentence);
-    expect(gameRule('kana-read')).toBe(GAME_RULES.kana);
+  it('読み取りの表示速度に倍率を掛け、下限より短くしない', () => {
+    const fast = withReadSpeed(DEFAULT_SPEED, 'fast');
+    const s = applyReadSpeedFactor(fast, 0.6);
+    expect(s.poseMs).toBe(Math.max(MIN_POSE_MS, Math.round(fast.poseMs * 0.6)));
+    expect(s.gapMs).toBe(Math.max(MIN_GAP_MS, Math.round(fast.gapMs * 0.6)));
+    expect(applyReadSpeedFactor({ ...fast, poseMs: 500, gapMs: 300 }, 0.5)).toMatchObject({
+      poseMs: MIN_POSE_MS,
+      gapMs: MIN_GAP_MS,
+    });
+    expect(applyReadSpeedFactor(fast, 1)).toBe(fast);
+  });
+
+  it('カナの範囲: short では3原画のカナが出ない。longMore は3原画を出やすくする', () => {
+    const short = kanaBandItems('short');
+    expect(short.items).not.toContain('エ');
+    expect(short.items).toContain('ア');
+    expect(short.items).toContain('゛');
+    expect(kanaBandItems('all').items).toHaveLength(KANA.length);
+    const more = kanaBandItems('longMore');
+    expect(more.weightOf('エ')).toBe(LONG_KANA_WEIGHT);
+    expect(more.weightOf('ア')).toBe(1);
+  });
+
+  it('文章の範囲: 範囲内の文字数だけ。なければ上を先に広げ、それでもなければ重複を許す', () => {
+    const items = ['ab', 'abc', 'abcd', 'abcdefgh'];
+    const len = (x: string) => x.length;
+    expect(sentencesInRange(items, len, { min: 3, max: 4 })).toEqual(['abc', 'abcd']);
+    // 3〜4 が使用済み → 上に1文字広げても 5 はない → 下にも広げて 2 が入る
+    const used = (x: string) => x === 'abc' || x === 'abcd';
+    expect(sentencesInRange(items, len, { min: 3, max: 4 }, used)).toEqual(['ab']);
+    // 7〜 は 8文字が入る
+    expect(sentencesInRange(items, len, { min: 7, max: 99 })).toEqual(['abcdefgh']);
+    // 5〜6 はない → 上に広げて 8 が先に見つかる前に、下の 4 も同じ広げ方で入る
+    expect(sentencesInRange(items, len, { min: 5, max: 6 })).toEqual(['abcd']);
+    // 全部使用済みなら重複を許す
+    expect(sentencesInRange(items, len, { min: 2, max: 2 }, () => true)).toEqual(['ab']);
   });
 });

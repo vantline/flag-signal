@@ -30,6 +30,8 @@ export interface AttemptRecord {
   revealed?: boolean;
   /** タイムアタックで答えた */
   game?: boolean;
+  /** タイムアタックで答えたときのレベル */
+  level?: number;
   speed: SpeedProfile;
 }
 
