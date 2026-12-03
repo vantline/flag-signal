@@ -48,7 +48,8 @@ export function NumberReadRunner({ question, onDone, onJudged }: RunnerProps<Pos
 
 /** カナ読み取り: 原画の並びを見て、カナを選ぶ */
 export function KanaReadRunner({ question, speed, onDone, onJudged }: RunnerProps<string>) {
-  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged });
+  // 時間は、原画を送り終えて原姿に戻ったときから測る
+  const { outcome, finish, next, elapsed, startClock } = useFinish({ onDone, onJudged }, 900, false);
   const timeline = useMemo(() => buildTimeline([question], speed), [question, speed]);
   const [playKey, setPlayKey] = useState(1);
   const [hint, setHint] = useState(false);
@@ -71,7 +72,7 @@ export function KanaReadRunner({ question, speed, onDone, onJudged }: RunnerProp
   return (
     <div className="runner">
       <div className="stage">
-        <SignalPlayer className="stage-figure" timeline={timeline} playKey={playKey} />
+        <SignalPlayer className="stage-figure" timeline={timeline} playKey={playKey} onReturn={startClock} />
         <Judgement result={outcome ? (outcome.correct ? 'ok' : 'ng') : null} />
       </div>
       <div className="tool-row">
@@ -104,7 +105,8 @@ export function KanaReadRunner({ question, speed, onDone, onJudged }: RunnerProp
 
 /** 文章読み取り: 文章の原画を見て、カナで書き取る */
 export function SentenceReadRunner({ question, speed, onDone, onJudged }: RunnerProps<QuestionWithLetters>) {
-  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged }, 1500);
+  // 時間は、最後の文字を送り終えて原姿に戻ったときから測る
+  const { outcome, finish, next, elapsed, startClock } = useFinish({ onDone, onJudged }, 1500, false);
   const timeline = useMemo(() => buildTimeline(question.letters, speed), [question, speed]);
   const [playKey, setPlayKey] = useState(1);
   const [typed, setTyped] = useState<string[]>([]);
@@ -146,7 +148,7 @@ export function SentenceReadRunner({ question, speed, onDone, onJudged }: Runner
   return (
     <div className="runner">
       <div className="stage">
-        <SignalPlayer className="stage-figure" timeline={timeline} playKey={playKey} />
+        <SignalPlayer className="stage-figure" timeline={timeline} playKey={playKey} onReturn={startClock} />
         <Judgement result={outcome ? (outcome.correct ? 'ok' : 'ng') : null} />
       </div>
       <div className="tool-row">

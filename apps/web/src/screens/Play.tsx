@@ -151,8 +151,10 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
   }
 
   if (phase === 'result') {
-    const correct = outcomes.filter((o) => o.correct).length;
-    const total = outcomes.reduce((s, o) => s + o.ms, 0);
+    // 時間は正解した問題だけで集計する
+    const corrects = outcomes.filter((o) => o.correct);
+    const correct = corrects.length;
+    const total = correct > 0 ? corrects.reduce((s, o) => s + o.ms, 0) : undefined;
     return (
       <div className="screen">
         {header}
@@ -171,7 +173,7 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
             </div>
             <div>
               <dt>1問の平均</dt>
-              <dd>{formatSec(total / outcomes.length)}</dd>
+              <dd>{total === undefined ? '-' : formatSec(total / correct)}</dd>
             </div>
           </dl>
           <ol className="result-list">
@@ -179,7 +181,7 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
               <li key={i} className={o.correct ? 'ok' : 'ng'}>
                 <span className="mark">{o.correct ? '○' : '×'}</span>
                 <span className="label">{o.label}</span>
-                <span className="time">{formatSec(o.ms)}</span>
+                <span className="time">{o.correct ? formatSec(o.ms) : '-'}</span>
               </li>
             ))}
           </ol>
