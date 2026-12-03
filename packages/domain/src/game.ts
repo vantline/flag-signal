@@ -63,38 +63,39 @@ const SENTENCE_LETTERS_7 = [
 export const GAME_RULES: Record<ModeId, GameRule> = {
   'number-read': {
     startMs: 30_000,
-    penaltyMs: 5_000,
-    levelEvery: 5,
+    penaltyMs: 3_000,
+    levelEvery: 8,
     // 数字読み取りは静止した姿を見せるので、表示倍率は今は効かない（表には仕様のとおり持たせておく）
-    levels: rows([3, 3, 2.5, 2, 1.5, 1.2, 1.0, 0.8, 0.6, 0.5], (i) => ({ readSpeedFactor: READ_FACTOR_10[i] })),
+    levels: rows([3, 2, 1.5, 1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2], (i) => ({ readSpeedFactor: READ_FACTOR_10[i] })),
   },
   'number-send': {
     startMs: 30_000,
-    penaltyMs: 5_000,
-    levelEvery: 5,
-    levels: rows([3.5, 3.5, 3, 2.5, 2, 1.6, 1.3, 1.0, 0.8, 0.6]),
+    penaltyMs: 3_000,
+    levelEvery: 8,
+    levels: rows([3.5, 2.5, 2, 1.5, 1.3, 1.1, 1, 0.9, 0.8, 0.7]),
   },
   'kana-read': {
     startMs: 30_000,
-    penaltyMs: 5_000,
-    levelEvery: 5,
-    // 最後の行は、いちばん速い回答（0.8秒）より短くする（仕様の表は 0.8 だったので下げた）
-    levels: rows([4, 4, 3.5, 3, 2.5, 2, 1.6, 1.2, 1.0, 0.6], (i) => ({
+    penaltyMs: 3_000,
+    levelEvery: 8,
+    // 最後の行は、いちばん速い回答（0.8秒）より短くする
+    levels: rows([3.5, 2.5, 2, 1.5, 1.3, 1.1, 1, 0.9, 0.8, 0.7], (i) => ({
       kanaBand: KANA_BAND_10[i],
       readSpeedFactor: READ_FACTOR_10[i],
     })),
   },
   'kana-send': {
     startMs: 30_000,
-    penaltyMs: 5_000,
-    levelEvery: 5,
-    // 最後の行は、いちばん速い回答（0.8秒）より短くする（仕様の表は 1.0 だったので下げた）
-    levels: rows([5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 0.7], (i) => ({ kanaBand: KANA_BAND_10[i] })),
+    penaltyMs: 3_000,
+    levelEvery: 8,
+    // 最後の行は、いちばん速い回答より短くする。カナ送信は原画と原姿の長押しが要るので、
+    // 3原画が出やすい最後のレベルの平均（約1.23秒）より短ければよい
+    levels: rows([4, 3, 2.5, 2, 1.8, 1.6, 1.5, 1.4, 1.3, 1.2], (i) => ({ kanaBand: KANA_BAND_10[i] })),
   },
   'sentence-read': {
     startMs: 60_000,
-    penaltyMs: 10_000,
-    levelEvery: 2,
+    penaltyMs: 5_000,
+    levelEvery: 4,
     levels: rows([15, 13, 11, 9, 7, 5, 3], (i) => ({
       letters: SENTENCE_LETTERS_7[i],
       readSpeedFactor: [1.0, 1.0, 0.9, 0.9, 0.8, 0.7, 0.6][i],
@@ -103,7 +104,7 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
   'sentence-send': {
     startMs: 60_000,
     penaltyMs: 10_000,
-    levelEvery: 2,
+    levelEvery: 5,
     levels: rows([18, 16, 14, 12, 10, 8, 5], (i) => ({ letters: SENTENCE_LETTERS_7[i] })),
   },
 };

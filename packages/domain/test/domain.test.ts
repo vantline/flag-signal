@@ -344,12 +344,24 @@ describe('タイムアタック', () => {
     expect(isGameOver(t)).toBe(true);
   });
 
+  /**
+   * カナ送信は、原画ごとの長押しと、原姿に戻す長押しが要る。
+   * その範囲の出やすさで平均した、いちばん短い時間（考える時間は0とする）
+   */
+  const kanaSendFastestMs = (row: LevelRow) => {
+    const { items, weightOf } = kanaBandItems(row.kanaBand);
+    const len = new Map(KANA.map((k) => [k.kana, k.signals.length]));
+    const total = items.reduce((s, k) => s + weightOf(k), 0);
+    return items.reduce((s, k) => s + weightOf(k) * ((len.get(k) ?? 1) + 1) * DEFAULT_SPEED.holdMs, 0) / total;
+  };
+
   /** 1問にかかるいちばん短い時間（全問正解で回し続ける） */
   const fastestMs = (mode: ModeId, row: LevelRow) => {
     if (mode.startsWith('sentence')) {
       const letters = row.letters?.min ?? 2;
       return letters * (mode.endsWith('read') ? 500 : 1_000);
     }
+    if (mode === 'kana-send') return kanaSendFastestMs(row);
     return 800;
   };
 
@@ -359,7 +371,7 @@ describe('タイムアタック', () => {
     expect(last.bonusMs).toBeLessThan(fastestMs(mode, last));
     let s = startGame(r);
     let n = 0;
-    while (!isGameOver(s) && n < 10_000) {
+    while (!isGameOver(s) && n < 100_000) {
       const row = levelRow(r, levelOf(r, s.correct));
       // 答える前に時間が切れたら、そこで終わる（アプリと同じ）
       s = tickGame(s, fastestMs(mode, row));
@@ -368,7 +380,7 @@ describe('タイムアタック', () => {
       n++;
     }
     expect(isGameOver(s)).toBe(true);
-    expect(n).toBeLessThan(1_000);
+    expect(n).toBeLessThan(10_000);
   });
 
   it('読み取りの表示速度に倍率を掛け、下限より短くしない', () => {
