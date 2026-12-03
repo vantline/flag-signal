@@ -21,4 +21,6 @@ export interface RunnerProps<Q> {
   onDone: (outcome: QuestionOutcome) => void;
   /** 時間の計測を始めたときに呼ぶ（タイムアタックの持ち時間を減らし始める） */
   onClockStart?: () => void;
+  /** ヒントを出さない（タイムアタック） */
+  noHint?: boolean;
 }

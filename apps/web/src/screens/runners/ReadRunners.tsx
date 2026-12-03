@@ -47,7 +47,7 @@ export function NumberReadRunner({ question, onDone, onJudged, onClockStart }: R
 }
 
 /** カナ読み取り: 原画の並びを見て、カナを選ぶ */
-export function KanaReadRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<string>) {
+export function KanaReadRunner({ question, speed, onDone, onJudged, onClockStart, noHint }: RunnerProps<string>) {
   // 時間は、原画を送り終えて原姿に戻ったときから測る
   const { outcome, finish, next, elapsed, startClock } = useFinish({ onDone, onJudged, onClockStart }, 900, false);
   const timeline = useMemo(() => buildTimeline([question], speed), [question, speed]);
@@ -79,9 +79,11 @@ export function KanaReadRunner({ question, speed, onDone, onJudged, onClockStart
         <button className="btn" onClick={() => setPlayKey((k) => k + 1)}>
           もう一度
         </button>
-        <button className="btn" onClick={() => setHint(true)} disabled={hint}>
-          ヒント
-        </button>
+        {!noHint && (
+          <button className="btn" onClick={() => setHint(true)} disabled={hint}>
+            ヒント
+          </button>
+        )}
         <button className="btn" onClick={() => answer(null)} disabled={!!outcome}>
           答え
         </button>

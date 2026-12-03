@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_SPEED,
   READ_SPEEDS,
@@ -62,12 +62,6 @@ function loadReadSpeed(modeId: ModeId): ReadSpeedId {
   return READ_SPEEDS.some((r) => r.id === v) ? (v as ReadSpeedId) : 'normal';
 }
 
-/** 練習とタイムアタックのどちらを選んだかも、モードごとに覚える。初めては練習 */
-const kindKey = (modeId: ModeId) => `flag-signal.playKind.${modeId}`;
-function loadKind(modeId: ModeId): PlayKind {
-  return loadSetting(kindKey(modeId)) === 'game' ? 'game' : 'practice';
-}
-
 /** タイムアタックの最高記録（モードごと） */
 const bestKey = (modeId: ModeId) => `flag-signal.best.${modeId}`;
 function loadBest(modeId: ModeId): number {
@@ -100,14 +94,17 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
     setReadSpeed(id);
     saveSetting(speedKey(modeId), id);
   };
-  const speed = canPickSpeed ? withReadSpeed(DEFAULT_SPEED, readSpeed) : DEFAULT_SPEED;
+  // 同じ速さなら同じものを渡す。描画のたびに作り直すと、再生中の原画が最初からやり直しになる
+  // （タイムアタックは残り時間の表示で何度も描画し直すため）
+  const speed = useMemo(
+    () => (canPickSpeed ? withReadSpeed(DEFAULT_SPEED, readSpeed) : DEFAULT_SPEED),
+    [canPickSpeed, readSpeed],
+  );
 
   // --- タイムアタック ---
-  const [kind, setKind] = useState<PlayKind>(() => loadKind(modeId));
-  const pickKind = (k: PlayKind) => {
-    setKind(k);
-    saveSetting(kindKey(modeId), k);
-  };
+  // 開くたびに「練習」から始める（選んだものは覚えない）
+  const [kind, setKind] = useState<PlayKind>('practice');
+  const pickKind = setKind;
   const rule = gameRule(modeId);
   const [game, setGame] = useState<GameState>(() => startGame(rule));
   const [best, setBest] = useState(() => loadBest(modeId));
@@ -362,7 +359,7 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
       {header}
       {isGame && <GameBar remainingMs={game.remainingMs} fullMs={rule.startMs} delta={delta} />}
       {item ? (
-        renderRunner(modeId, item, key, speed, onDone, onJudged, onClockStart)
+        renderRunner(modeId, item, key, speed, onDone, onJudged, onClockStart, isGame)
       ) : (
         <p className="note">問題を準備中…</p>
       )}
@@ -408,8 +405,9 @@ function renderRunner(
   onDone: (o: QuestionOutcome) => void,
   onJudged: (o: QuestionOutcome) => void,
   onClockStart: () => void,
+  noHint: boolean,
 ) {
-  const common = { speed, onDone, onJudged, onClockStart };
+  const common = { speed, onDone, onJudged, onClockStart, noHint };
   const pose = item.kind === 'pose' ? (item.pose as PoseId) : undefined;
   const kana = item.kind === 'kana' ? item.kana : undefined;
   const q = item.kind === 'sentence' ? (item.q as QuestionWithLetters) : undefined;

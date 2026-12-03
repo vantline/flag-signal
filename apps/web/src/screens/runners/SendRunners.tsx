@@ -105,7 +105,7 @@ function BufferRow({ buffer }: { buffer: PoseId[] }) {
 }
 
 /** カナ送信: カナを見て、原画を続けて送り、原姿で確定する */
-export function KanaSendRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<string>) {
+export function KanaSendRunner({ question, speed, onDone, onJudged, onClockStart, noHint }: RunnerProps<string>) {
   const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged, onClockStart });
   const [hint, setHint] = useState(false);
   const input = useLetterInput((signals, kana) => {
@@ -136,9 +136,11 @@ export function KanaSendRunner({ question, speed, onDone, onJudged, onClockStart
           <button className="btn" onClick={input.clear}>
             やり直し
           </button>
-          <button className="btn" onClick={() => setHint(true)} disabled={hint}>
-            ヒント
-          </button>
+          {!noHint && (
+            <button className="btn" onClick={() => setHint(true)} disabled={hint}>
+              ヒント
+            </button>
+          )}
         </div>
       )}
       {(hint || (outcome && !outcome.correct)) && <Expected signals={getKana(question).signals} />}
@@ -155,7 +157,14 @@ export function KanaSendRunner({ question, speed, onDone, onJudged, onClockStart
  * 文章送信: 文章を1文字ずつ送る。原姿で1文字確定すると、その文字の下に●を付けて次の文字へ進む。
  * 1文字ごとの○×は出さず、最後の文字を送り終えたときにまとめて判定する。
  */
-export function SentenceSendRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<QuestionWithLetters>) {
+export function SentenceSendRunner({
+  question,
+  speed,
+  onDone,
+  onJudged,
+  onClockStart,
+  noHint,
+}: RunnerProps<QuestionWithLetters>) {
   const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged, onClockStart }, 1500);
   const letters = question.letters;
   /** 送った文字（原画の並びから読んだカナ。読めなければ ?） */
@@ -238,9 +247,11 @@ export function SentenceSendRunner({ question, speed, onDone, onJudged, onClockS
           <button className="btn" onClick={restart} disabled={sent.length === 0 && input.buffer.length === 0}>
             最初から送り直す
           </button>
-          <button className="btn" onClick={() => setShowHint(true)} disabled={showHint}>
-            ヒント
-          </button>
+          {!noHint && (
+            <button className="btn" onClick={() => setShowHint(true)} disabled={showHint}>
+              ヒント
+            </button>
+          )}
         </div>
       )}
       {!outcome && showHint && index < letters.length && <Expected signals={getKana(letters[index]).signals} />}
