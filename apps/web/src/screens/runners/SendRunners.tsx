@@ -24,8 +24,8 @@ function Expected({ signals }: { signals: PoseId[] }) {
 }
 
 /** 数字送信: 番号を見て、その原画を送る */
-export function NumberSendRunner({ question, speed, onDone, onJudged }: RunnerProps<PoseId>) {
-  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged });
+export function NumberSendRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<PoseId>) {
+  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged, onClockStart });
   const [shown, setShown] = useState<PoseId>('-');
   const label = getPose(question).label;
 
@@ -105,8 +105,8 @@ function BufferRow({ buffer }: { buffer: PoseId[] }) {
 }
 
 /** カナ送信: カナを見て、原画を続けて送り、原姿で確定する */
-export function KanaSendRunner({ question, speed, onDone, onJudged }: RunnerProps<string>) {
-  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged });
+export function KanaSendRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<string>) {
+  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged, onClockStart });
   const [hint, setHint] = useState(false);
   const input = useLetterInput((signals, kana) => {
     if (outcome) return;
@@ -155,8 +155,8 @@ export function KanaSendRunner({ question, speed, onDone, onJudged }: RunnerProp
  * 文章送信: 文章を1文字ずつ送る。原姿で1文字確定すると、その文字の下に●を付けて次の文字へ進む。
  * 1文字ごとの○×は出さず、最後の文字を送り終えたときにまとめて判定する。
  */
-export function SentenceSendRunner({ question, speed, onDone, onJudged }: RunnerProps<QuestionWithLetters>) {
-  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged }, 1500);
+export function SentenceSendRunner({ question, speed, onDone, onJudged, onClockStart }: RunnerProps<QuestionWithLetters>) {
+  const { outcome, finish, next, elapsed } = useFinish({ onDone, onJudged, onClockStart }, 1500);
   const letters = question.letters;
   /** 送った文字（原画の並びから読んだカナ。読めなければ ?） */
   const [sent, setSent] = useState<string[]>([]);

@@ -1054,3 +1054,91 @@ a {
   color: var(--ink-soft);
   text-align: center;
 }
+
+/* タイムアタック */
+.kind-pick {
+  margin-bottom: 0;
+}
+.game-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.game-rule {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.game-best {
+  margin: 0;
+  font-weight: 600;
+  text-align: center;
+}
+.game-best strong {
+  font-size: 1.3rem;
+  color: var(--green);
+}
+.game-best.new {
+  color: var(--send);
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.game-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.game-time {
+  min-width: 5.2em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.game-time strong {
+  font-size: 1.4rem;
+}
+.game-meter {
+  flex: 1;
+  height: 12px;
+  background: var(--heat-none);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.game-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.1s linear;
+}
+.game-bar.low .game-time {
+  color: var(--ng);
+}
+.game-bar.low .game-meter-fill {
+  background: var(--ng);
+}
+.game-delta {
+  position: absolute;
+  right: 0;
+  top: -6px;
+  font-weight: 800;
+  pointer-events: none;
+  animation: game-delta 1s ease-out forwards;
+}
+.game-delta.up {
+  color: var(--ok);
+}
+.game-delta.down {
+  color: var(--ng);
+}
+@keyframes game-delta {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}

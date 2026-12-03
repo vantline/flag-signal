@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GAME_RULES,
+  gameRule,
+  isGameOver,
+  judgeGame,
+  startGame,
+  tickGame,
   KANA,
   NUMBER_POSE_IDS,
   POSES,
@@ -283,5 +289,32 @@ describe('出題の頻度の調整', () => {
 
   it('候補が1つでも止まらない', () => {
     expect(pickFresh(['a'], 3)).toEqual(['a', 'a', 'a']);
+  });
+});
+
+describe('タイムアタック', () => {
+  const rule = { startMs: 10_000, bonusMs: 2_000, penaltyMs: 3_000 };
+
+  it('正解で時間が増え、得点が入る', () => {
+    const s = judgeGame(startGame(rule), rule, true, 4);
+    expect(s).toEqual({ remainingMs: 12_000, score: 4, correct: 1, answered: 1 });
+  });
+
+  it('不正解で時間が減り、得点は入らない', () => {
+    const s = judgeGame(startGame(rule), rule, false, 4);
+    expect(s).toEqual({ remainingMs: 7_000, score: 0, correct: 0, answered: 1 });
+  });
+
+  it('時間は0より下にならず、0で終わり', () => {
+    let s = tickGame(startGame(rule), 9_000);
+    expect(isGameOver(s)).toBe(false);
+    s = judgeGame(s, rule, false, 1);
+    expect(s.remainingMs).toBe(0);
+    expect(isGameOver(s)).toBe(true);
+  });
+
+  it('モードごとのルールを引ける', () => {
+    expect(gameRule('sentence-send')).toBe(GAME_RULES.sentence);
+    expect(gameRule('kana-read')).toBe(GAME_RULES.kana);
   });
 });

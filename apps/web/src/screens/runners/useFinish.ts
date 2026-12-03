@@ -10,7 +10,11 @@ import type { QuestionOutcome } from './types';
  * 始まる前に答えたときは 0 秒とする。
  */
 export function useFinish(
-  { onDone, onJudged }: { onDone: (o: QuestionOutcome) => void; onJudged: (o: QuestionOutcome) => void },
+  {
+    onDone,
+    onJudged,
+    onClockStart,
+  }: { onDone: (o: QuestionOutcome) => void; onJudged: (o: QuestionOutcome) => void; onClockStart?: () => void },
   autoNextMs = 900,
   startOnMount = true,
 ) {
@@ -20,7 +24,14 @@ export function useFinish(
   const judgedRef = useRef(false);
   const startedAt = useRef<number | null>(startOnMount ? performance.now() : null);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const onClockStartRef = useRef(onClockStart);
+  onClockStartRef.current = onClockStart;
+
+  useEffect(() => {
+    if (startOnMount) onClockStartRef.current?.();
+    return () => window.clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const proceed = (o: QuestionOutcome) => {
     if (doneRef.current) return;
@@ -43,7 +54,9 @@ export function useFinish(
   }
   /** 計測を始める。2回目以降（もう一度再生したときなど）は何もしない */
   const startClock = () => {
-    if (startedAt.current === null) startedAt.current = performance.now();
+    if (startedAt.current !== null || judgedRef.current) return;
+    startedAt.current = performance.now();
+    onClockStartRef.current?.();
   };
 
   return { outcome, finish, next, elapsed, startClock, finished: outcome !== null };

@@ -28,6 +28,8 @@ export interface AttemptRecord {
   inputs?: string[];
   /** 答えやヒントを見た */
   revealed?: boolean;
+  /** タイムアタックで答えた */
+  game?: boolean;
   speed: SpeedProfile;
 }
 

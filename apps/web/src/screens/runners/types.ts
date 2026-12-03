@@ -19,4 +19,6 @@ export interface RunnerProps<Q> {
   onJudged: (outcome: QuestionOutcome) => void;
   /** 次の問題へ進むときに呼ぶ */
   onDone: (outcome: QuestionOutcome) => void;
+  /** 時間の計測を始めたときに呼ぶ（タイムアタックの持ち時間を減らし始める） */
+  onClockStart?: () => void;
 }

@@ -7,3 +7,4 @@ export * from './speed';
 export * from './stats';
 export * from './pick';
 export * from './modes';
+export * from './game';
