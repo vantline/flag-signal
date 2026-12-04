@@ -73,8 +73,9 @@ const SPRITE = [
   '....T.HHHHHHHHHH.T....',
   '....T.HSSSSSSSSH.T....',
   '....S.SSESSSSESS.S....',
-  '....TGSCSMSSMSCSGT....',
-  '....TG.SSSMMSSS.GT....',
+  // 目は縦2マス、口は1本の横線、ほっぺは口の両わき（口の端が目に見えないように）
+  '....TGSSESSSSESSGT....',
+  '....TG.CSMMMMSC.GT....',
   '....TG..SSSSSS..GT....',
   '.....GGgYYYYYYgGG.....',
   '.......GGYYYYGG.......',
