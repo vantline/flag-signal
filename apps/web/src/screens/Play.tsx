@@ -436,7 +436,8 @@ export function Play({ mode: modeId }: { mode: ModeId }) {
       {levelUp ? (
         <div className="level-up" role="status">
           <p className="level-up-title">レベル{levelUp.level}！</p>
-          <p className="level-up-bonus">正解 +{fmtSec(levelUp.row.bonusMs)}秒</p>
+          <p className="level-up-gift">ボーナス +{fmtSec(rule.levelUpBonusMs)}秒</p>
+          <p className="level-up-bonus">これからは 正解 +{fmtSec(levelUp.row.bonusMs)}秒</p>
           {levelUp.note && <p className="level-up-note">{levelUp.note}</p>}
         </div>
       ) : item ? (

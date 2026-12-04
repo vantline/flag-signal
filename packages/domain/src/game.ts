@@ -7,6 +7,7 @@ import type { SpeedProfile } from './speed';
  *
  * - 持ち時間は、問題を出し終えてから答えるまでの間だけ減る
  * - 正解すると、そのときのレベルの bonusMs だけ増える（最初の持ち時間を超えない）。まちがえると penaltyMs 減る
+ * - レベルが上がる正解では、levelUpBonusMs も足す
  * - 正解数が増えるとレベルが上がり、増える時間が減って、問題が難しくなる。最後のレベルの増える時間は
  *   いちばん速い回答より短いので、どんなに速くても必ず終わる
  * - 得点は正解数。文章は、正解した文章の文字数（濁点・半濁点も1文字）
@@ -36,6 +37,8 @@ export interface GameRule {
   penaltyMs: number;
   /** 何問正解するごとにレベルが1つ上がるか */
   levelEvery: number;
+  /** レベルが上がったときに、正解の加算に足す時間（最初の持ち時間は超えない） */
+  levelUpBonusMs: number;
   /** レベル1から順に。最後の行より先は、最後の行のまま続く */
   levels: LevelRow[];
 }
@@ -65,6 +68,7 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
     startMs: 30_000,
     penaltyMs: 3_000,
     levelEvery: 8,
+    levelUpBonusMs: 5_000,
     // 数字読み取りは静止した姿を見せるので、表示倍率は今は効かない（表には仕様のとおり持たせておく）
     levels: rows([3, 2, 1.5, 1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2], (i) => ({ readSpeedFactor: READ_FACTOR_10[i] })),
   },
@@ -72,12 +76,14 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
     startMs: 30_000,
     penaltyMs: 3_000,
     levelEvery: 8,
+    levelUpBonusMs: 5_000,
     levels: rows([3.5, 2.5, 2, 1.5, 1.3, 1.1, 1, 0.9, 0.8, 0.7]),
   },
   'kana-read': {
     startMs: 30_000,
     penaltyMs: 3_000,
     levelEvery: 8,
+    levelUpBonusMs: 5_000,
     // 最後の行は、いちばん速い回答（0.8秒）より短くする
     levels: rows([3.5, 2.5, 2, 1.5, 1.3, 1.1, 1, 0.9, 0.8, 0.7], (i) => ({
       kanaBand: KANA_BAND_10[i],
@@ -88,6 +94,7 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
     startMs: 30_000,
     penaltyMs: 3_000,
     levelEvery: 8,
+    levelUpBonusMs: 5_000,
     // 最後の行は、いちばん速い回答より短くする。カナ送信は原画と原姿の長押しが要るので、
     // 3原画が出やすい最後のレベルの平均（約1.23秒）より短ければよい
     levels: rows([4, 3, 2.5, 2, 1.8, 1.6, 1.5, 1.4, 1.3, 1.2], (i) => ({ kanaBand: KANA_BAND_10[i] })),
@@ -96,6 +103,7 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
     startMs: 60_000,
     penaltyMs: 5_000,
     levelEvery: 4,
+    levelUpBonusMs: 10_000,
     levels: rows([15, 13, 11, 9, 7, 5, 3], (i) => ({
       letters: SENTENCE_LETTERS_7[i],
       readSpeedFactor: [1.0, 1.0, 0.9, 0.9, 0.8, 0.7, 0.6][i],
@@ -105,6 +113,7 @@ export const GAME_RULES: Record<ModeId, GameRule> = {
     startMs: 60_000,
     penaltyMs: 10_000,
     levelEvery: 5,
+    levelUpBonusMs: 10_000,
     levels: rows([18, 16, 14, 12, 10, 8, 5], (i) => ({ letters: SENTENCE_LETTERS_7[i] })),
   },
 };
@@ -148,7 +157,9 @@ export function tickGame(state: GameState, ms: number): GameState {
 export function judgeGame(state: GameState, rule: GameRule, correct: boolean, points: number): GameState {
   // 時間切れのあとに答えても、時間は戻らない
   if (isGameOver(state)) return { ...state, answered: state.answered + 1 };
-  const bonus = levelRow(rule, levelOf(rule, state.correct)).bonusMs;
+  const before = levelOf(rule, state.correct);
+  const levelUp = correct && levelOf(rule, state.correct + 1) > before ? rule.levelUpBonusMs : 0;
+  const bonus = levelRow(rule, before).bonusMs + levelUp;
   return {
     remainingMs: correct
       ? Math.min(rule.startMs, state.remainingMs + bonus)

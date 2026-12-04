@@ -307,6 +307,7 @@ describe('タイムアタック', () => {
     startMs: 10_000,
     penaltyMs: 3_000,
     levelEvery: 2,
+    levelUpBonusMs: 0,
     levels: [{ bonusMs: 2_000 }, { bonusMs: 1_000 }, { bonusMs: 500 }],
   };
 
@@ -329,6 +330,19 @@ describe('タイムアタック', () => {
   it('時間切れのあとに正解しても、時間は戻らない', () => {
     const s = judgeGame({ remainingMs: 0, score: 3, correct: 3, answered: 4 }, rule, true, 1);
     expect(s).toEqual({ remainingMs: 0, score: 3, correct: 3, answered: 5 });
+  });
+
+  it('レベルが上がる正解では、レベルアップの加算も足す（最後のレベルより先は足さない）', () => {
+    const r = { ...rule, startMs: 60_000, levelUpBonusMs: 5_000 };
+    // 正解1 → 2 でレベル2へ: 2秒 + 5秒
+    let s = judgeGame({ remainingMs: 10_000, score: 1, correct: 1, answered: 1 }, r, true, 1);
+    expect(s.remainingMs).toBe(17_000);
+    // 正解2 → 3 はレベルが変わらない: 1秒だけ
+    s = judgeGame(s, r, true, 1);
+    expect(s.remainingMs).toBe(18_000);
+    // 正解5 → 6 は最後のレベルより先なので足さない
+    s = judgeGame({ remainingMs: 10_000, score: 5, correct: 5, answered: 5 }, r, true, 1);
+    expect(s.remainingMs).toBe(10_500);
   });
 
   it('正解しても最初の持ち時間を超えない', () => {

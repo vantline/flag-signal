@@ -1196,3 +1196,8 @@ a {
     transform: scale(1);
   }
 }
+.level-up-gift {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--ok);
+}
